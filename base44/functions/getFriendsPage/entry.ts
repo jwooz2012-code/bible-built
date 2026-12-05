@@ -45,6 +45,143 @@ const chunk = <T,>(list: T[], size: number) => Array.from({ length: Math.ceil(li
 const timeOf = (row: any) => new Date(row?.created_date ?? 0).getTime();
 const isMemberOf = (g: any, id: string) => g?.ownerId === id || (g?.memberIds ?? []).includes(id);
 
+// ── Summaries (app versions that send `summary: true`) ──────────────────────────────
+// Instead of full reading histories, the page gets what it shows: each friend's streak,
+// the last couple of weeks of reading, and the milestones for the activity feed.
+// These helpers are the same as in getGroupData (Base44 functions can't share files).
+// The rules are copies of the app's own (src/components/trackers/deriveStats.jsx and
+// src/components/community/buildFeed.js), so the numbers are the same as before.
+
+const FEED_WINDOW_DAYS = 15; // the feed shows 14 days; one extra for time zones
+const DAY_MS = 24 * 60 * 60 * 1000;
+const GRACE_DAYS_PER_MONTH = 2;
+const STREAK_MILESTONES = [7, 14, 30, 50, 100, 150, 200, 365, 500, 1000];
+const CHAPTERS_BY_BOOK: Record<string, number> = {"Genesis":50,"Exodus":40,"Leviticus":27,"Numbers":36,"Deuteronomy":34,"Joshua":24,"Judges":21,"Ruth":4,"1 Samuel":31,"2 Samuel":24,"1 Kings":22,"2 Kings":25,"1 Chronicles":29,"2 Chronicles":36,"Ezra":10,"Nehemiah":13,"Esther":10,"Job":42,"Psalms":150,"Proverbs":31,"Ecclesiastes":12,"Song of Solomon":8,"Isaiah":66,"Jeremiah":52,"Lamentations":5,"Ezekiel":48,"Daniel":12,"Hosea":14,"Joel":3,"Amos":9,"Obadiah":1,"Jonah":4,"Micah":7,"Nahum":3,"Habakkuk":3,"Zephaniah":3,"Haggai":2,"Zechariah":14,"Malachi":4,"Matthew":28,"Mark":16,"Luke":24,"John":21,"Acts":28,"Romans":16,"1 Corinthians":16,"2 Corinthians":13,"Galatians":6,"Ephesians":6,"Philippians":4,"Colossians":4,"1 Thessalonians":5,"2 Thessalonians":3,"1 Timothy":6,"2 Timothy":4,"Titus":3,"Philemon":1,"Hebrews":13,"James":5,"1 Peter":5,"2 Peter":3,"1 John":5,"2 John":1,"3 John":1,"Jude":1,"Revelation":22};
+
+const isDateKey = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+function addDaysToDateKey(dateKey: string, days: number) {
+  const date = new Date(dateKey + 'T00:00:00Z');
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().split('T')[0];
+}
+
+function daysBetweenDateKeys(a: string, b: string) {
+  return Math.floor((new Date(b + 'T00:00:00Z').getTime() - new Date(a + 'T00:00:00Z').getTime()) / DAY_MS);
+}
+
+// Same as computeStreakWithGrace in deriveStats.jsx (current streak only).
+export function streakWithGrace(sortedDateKeysDesc: string[], todayKey: string, graceAvailableByMonth: Record<string, number>) {
+  if (!sortedDateKeysDesc.length) return 0;
+  const graceRemaining: Record<string, number> = {};
+  for (const [k, v] of Object.entries(graceAvailableByMonth || {})) graceRemaining[k] = Math.min(v, GRACE_DAYS_PER_MONTH);
+  const consumeGrace = (missed: string[]) => {
+    for (const day of missed) {
+      const mk = day.substring(0, 7);
+      if ((graceRemaining[mk] ?? 0) > 0) graceRemaining[mk]--;
+      else return false;
+    }
+    return true;
+  };
+  const mostRecent = sortedDateKeysDesc[0];
+  const sinceMostRecent = daysBetweenDateKeys(mostRecent, todayKey);
+  if (sinceMostRecent > 1) {
+    const missed: string[] = [];
+    for (let d = 1; d < sinceMostRecent; d++) missed.push(addDaysToDateKey(mostRecent, d));
+    if (!consumeGrace(missed)) return 0;
+  }
+  let streak = 1;
+  for (let i = 1; i < sortedDateKeysDesc.length; i++) {
+    const diff = daysBetweenDateKeys(sortedDateKeysDesc[i], sortedDateKeysDesc[i - 1]);
+    if (diff === 1) streak++;
+    else {
+      const missed: string[] = [];
+      for (let d = 1; d < diff; d++) missed.push(addDaysToDateKey(sortedDateKeysDesc[i], d));
+      if (consumeGrace(missed)) streak++;
+      else break;
+    }
+  }
+  return streak;
+}
+
+const logTime = (l: any) => new Date(l.created_date ?? l.timestamp ?? `${l.dateKey}T12:00:00`).getTime();
+
+// Same as bookCompletions in buildFeed.js.
+export function bookCompletions(logs: any[], truncated: boolean) {
+  const seen = new Map<string, Set<number>>();
+  const completedBefore = new Set<string>();
+  const events: any[] = [];
+  [...logs].sort((a, b) => logTime(a) - logTime(b)).forEach((l) => {
+    const total = CHAPTERS_BY_BOOK[l.book];
+    if (!total) return;
+    const set = seen.get(l.book) ?? new Set<number>();
+    set.add(l.chapter);
+    if (set.size >= total) {
+      if (!truncated || completedBefore.has(l.book)) events.push({ book: l.book, dateKey: l.dateKey, time: logTime(l) });
+      completedBefore.add(l.book);
+      seen.set(l.book, new Set());
+    } else seen.set(l.book, set);
+  });
+  return events;
+}
+
+// Same as streakMilestones in buildFeed.js.
+export function streakMilestones(logs: any[], truncated: boolean) {
+  const lastTimeByDay = new Map<string, number>();
+  logs.forEach((l) => {
+    const t = logTime(l);
+    if (!lastTimeByDay.has(l.dateKey) || t > (lastTimeByDay.get(l.dateKey) as number)) lastTimeByDay.set(l.dateKey, t);
+  });
+  const days = [...lastTimeByDay.keys()].sort();
+  const events: any[] = [];
+  let run = 0;
+  let runStart: string | null = null;
+  days.forEach((d, i) => {
+    if (i > 0 && addDaysToDateKey(days[i - 1], 1) === d) run += 1;
+    else { run = 1; runStart = d; }
+    if (truncated && runStart === days[0]) return;
+    if (STREAK_MILESTONES.includes(run)) events.push({ days: run, dateKey: d, time: lastTimeByDay.get(d) });
+  });
+  return events;
+}
+
+// Only the fields the feed uses.
+const feedLog = (l: any) => ({
+  userId: l.userId, book: l.book, chapter: l.chapter, dateKey: l.dateKey,
+  testament: l.testament, created_date: l.created_date, timestamp: l.timestamp,
+});
+
+/**
+ * From each person's history (newest first, at most `historyCap` rows): recent reading for
+ * the feed, milestones from the feed window, and per-person streak, chapters this week and
+ * read-today. `graceMonths` lists the months that get grace days, as the page always did.
+ */
+export function summarizeReading(listsById: Record<string, any[]>, opts: { today: string; weekStart: string; now: number; historyCap: number; graceMonths: Set<string> }) {
+  const { today, weekStart, now, historyCap, graceMonths } = opts;
+  const since = now - FEED_WINDOW_DAYS * DAY_MS;
+  const recentFrom = addDaysToDateKey(today, -FEED_WINDOW_DAYS);
+  const grace: Record<string, number> = {};
+  graceMonths.forEach((m) => { grace[m] = GRACE_DAYS_PER_MONTH; });
+
+  const recentLogs: any[] = [];
+  const milestones: any[] = [];
+  const stats: Record<string, { streak: number; weekChapters: number; readToday: boolean }> = {};
+  for (const [userId, list] of Object.entries(listsById)) {
+    const logs = list ?? [];
+    const truncated = logs.length >= historyCap;
+    logs.forEach((l) => { if (logTime(l) >= since || (l.dateKey ?? '') >= recentFrom) recentLogs.push(feedLog(l)); });
+    bookCompletions(logs, truncated).filter((e) => e.time >= since).forEach((e) => milestones.push({ kind: 'book', userId, ...e }));
+    streakMilestones(logs, truncated).filter((e) => e.time >= since).forEach((e) => milestones.push({ kind: 'streak', userId, ...e }));
+    const dates = [...new Set(logs.map((l) => l.dateKey).filter(Boolean))].sort().reverse() as string[];
+    stats[userId] = {
+      streak: streakWithGrace(dates, today, grace),
+      weekChapters: logs.filter((l) => l.dateKey >= weekStart && l.dateKey <= today).length,
+      readToday: logs.some((l) => l.dateKey === today),
+    };
+  }
+  return { recentLogs, milestones, stats };
+}
+
 /**
  * Rows of `entity` whose `field` is one of `ids`. Asks for them in one go ($in) and checks the
  * answer; if Base44 doesn't honour $in, falls back to one lookup per id. Either way only the
@@ -118,7 +255,7 @@ const publicProfile = (u: any, wallet: any) => ({
   statsReceivedCount: u.statsReceivedCount ?? 0,
 });
 
-export async function handleGetFriendsPage(base44: any, user: any) {
+export async function handleGetFriendsPage(base44: any, user: any, body: any = {}) {
   const db = base44.asServiceRole.entities;
   const me = user.id;
 
@@ -161,6 +298,37 @@ export async function handleGetFriendsPage(base44: any, user: any) {
   });
 
   const inOrder = (ids: Set<string>) => profiles.filter((p) => ids.has(p.id));
+
+  if (body?.summary && isDateKey(body.today)) {
+    const today = body.today as string;
+    // The feed is built from the same newest-500 entries per person as before.
+    const feedLists: Record<string, any[]> = {};
+    readerIds.forEach((id, i) => { feedLists[id] = (logLists[i] ?? []).slice(0, FEED_LOGS_PER_PERSON); });
+    const { recentLogs, milestones } = summarizeReading(feedLists, { today, weekStart: today, now: Date.now(), historyCap: FEED_LOGS_PER_PERSON, graceMonths: new Set() });
+    // Each friend's streak, from their longer history: grace days in every month they read, and this month.
+    const streaks: Record<string, number> = {};
+    for (const id of friendIds) {
+      const days = readDays[id] ?? [];
+      const graceByMonth: Record<string, number> = { [today.substring(0, 7)]: GRACE_DAYS_PER_MONTH };
+      days.forEach((d) => { graceByMonth[d.substring(0, 7)] = GRACE_DAYS_PER_MONTH; });
+      streaks[id] = days.length ? streakWithGrace([...days].sort().reverse(), today, graceByMonth) : 0;
+    }
+    return {
+      status: 200,
+      body: {
+        format: 'summary-1',
+        friends: inOrder(friendSet),
+        pending,
+        pendingUsers: Object.fromEntries(requesterIds.filter((id: string) => profileById[id]).map((id: string) => [id, profileById[id]])),
+        groups,
+        people: socialIds.length ? inOrder(new Set([me, ...socialIds])) : [],
+        logs: recentLogs,
+        milestones,
+        streaks,
+      },
+    };
+  }
+
   return {
     status: 200,
     body: {
@@ -183,7 +351,8 @@ Deno.serve(async (req) => {
   if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
   try {
-    const { status, body } = await handleGetFriendsPage(base44, user);
+    const input = await req.json().catch(() => ({}));
+    const { status, body } = await handleGetFriendsPage(base44, user, input);
     return Response.json(body, { status });
   } catch (err) {
     console.error('[getFriendsPage] Error:', (err as Error)?.message);
