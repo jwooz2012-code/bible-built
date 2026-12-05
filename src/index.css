@@ -130,3 +130,16 @@
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
 }
+/* Christmas lights on the bottom navigation (see components/holiday/ChristmasLights). */
+@keyframes bb-twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+.bb-bulb {
+  animation-name: bb-twinkle;
+  animation-iteration-count: infinite;
+  animation-timing-function: ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bb-bulb { animation: none; }
+}
