@@ -3,7 +3,6 @@
  */
 
 import { PLAN_PRESETS } from './planPresets';
-import { CURATED_PLANS } from './curatedPlans';
 import { buildScopeChapters } from './planUtils';
 import { getDateKey, addDaysKey } from '@/components/bible/utils/dateUtils';
 

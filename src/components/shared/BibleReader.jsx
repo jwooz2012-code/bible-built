@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { fetchChapter, prefetchChapter } from '@/components/bible/utils/readerUtils';
-import { BIBLE_BOOKS, generateChapterId } from '@/components/bible/bibleData';
+import { generateChapterId } from '@/components/bible/bibleData';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
 import { base44 } from '@/api/base44Client';
 import { toast } from 'sonner';

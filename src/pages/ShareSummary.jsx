@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { format, startOfMonth, endOfMonth, subMonths, addMonths, isSameMonth } from 'date-fns';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
 import { computeBadgeState } from '@/components/badges/badgeEngine';
-import { getBadgesForRow } from '@/components/badges/badgeUtils';
 import { getAchievementIcon, getAchievementColor } from '@/components/badges/badgeIcons';
 import { useTheme } from '@/components/ThemeProvider';
 

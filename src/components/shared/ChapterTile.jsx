@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CheckCircle } from 'lucide-react';
 import { triggerHaptic } from '@/components/utils/haptics';
 import { useTheme } from '@/components/ThemeProvider';
 

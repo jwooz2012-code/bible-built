@@ -2,7 +2,6 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, startTransition } from 'react';
 import { base44 } from '@/api/base44Client';
 import { toast } from 'sonner';
-import { getDateKey } from '@/components/bible/utils/dateUtils';
 import { useCelebration } from '@/components/celebration/CelebrationContext';
 import { detectNewCelebrations } from '@/components/celebration/useCelebrationTrigger';
 

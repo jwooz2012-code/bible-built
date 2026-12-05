@@ -1,4 +1,4 @@
-import { getDateKey, addDaysKey } from '@/components/bible/utils/dateUtils';
+import { addDaysKey } from '@/components/bible/utils/dateUtils';
 
 /**
  * Shared plan generator for Books, Themes, and People

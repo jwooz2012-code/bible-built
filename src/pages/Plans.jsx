@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { Compass, Settings, ChevronRight, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { createPageUrl } from '@/utils';
-import { getDateKey, formatDateKey } from '@/components/bible/utils/dateUtils';
+import { getDateKey } from '@/components/bible/utils/dateUtils';
 import { getAssignmentForDate } from '@/components/bible/plans/planUtils';
 
 import { cn } from '@/lib/utils';

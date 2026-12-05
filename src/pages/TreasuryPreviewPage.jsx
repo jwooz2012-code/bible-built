@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Lock, Landmark } from 'lucide-react';
+import { Lock, Landmark } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 const previewArtifacts = [

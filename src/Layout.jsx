@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { createPageUrl } from '@/utils';
 import { Home, Calendar, BarChart3, User, Users, Zap } from 'lucide-react';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { Toaster } from 'sonner';
