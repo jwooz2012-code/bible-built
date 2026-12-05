@@ -153,13 +153,38 @@ export default function Stats() {
           <h1 className="text-3xl font-bold text-foreground tracking-tight flex items-center gap-2">Statistics<Holly size={26} /></h1>
         </motion.div>
 
+        {/* Quick links to each part of a long page. */}
+        <nav aria-label="Jump to section" className="flex gap-2 overflow-x-auto -mx-5 px-5 pb-1 mb-5" style={{ scrollbarWidth: 'none' }}>
+          {[
+            ['overview-section', 'Overview'],
+            ...(showChallenges ? [['challenges-section', 'Challenges']] : []),
+            ['badges-section', 'Badges'],
+            ['coverage-section', 'Coverage'],
+            ['records-section', 'Records'],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+                document.getElementById(id)?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+              }}
+              className="flex-shrink-0 px-3.5 py-1.5 text-[13px] font-semibold text-foreground/80 transition-colors active:scale-95"
+              style={{ borderRadius: 999, background: 'hsl(var(--secondary))', border: '1px solid hsl(var(--border)/0.7)' }}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+
         {recapYearFor() && <RecapEntryCard year={recapYearFor()} returnTo="/stats" />}
 
 
 
         <motion.div
+          id="overview-section"
           custom={0} variants={cardVariants} initial="hidden" animate="visible"
-          className="rounded-2xl p-5 mb-4 overflow-hidden relative"
+          className="rounded-2xl p-5 mb-4 overflow-hidden relative scroll-mt-4"
           style={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border)/0.7)', boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}
         >
           <div className="absolute -top-10 -right-10 w-40 h-40 rounded-full pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(34,197,94,0.07) 0%, transparent 70%)' }} />
@@ -263,7 +288,7 @@ export default function Stats() {
         <motion.div
           custom={3} variants={cardVariants} initial="hidden" animate="visible"
           className="mb-8">
-          <div id="challenges-section" className="mb-4">
+          <div id="challenges-section" className="mb-4 scroll-mt-4">
             <h2 className="text-[19px] font-bold text-foreground tracking-tight mb-0.5">Bible Challenges</h2>
             <p className="text-[13px] text-muted-foreground">Finish a book, then test what you know</p>
           </div>
@@ -287,7 +312,7 @@ export default function Stats() {
 
         <motion.div
           custom={3} variants={cardVariants} initial="hidden" animate="visible">
-          <div id="badges-section" className="mb-4">
+          <div id="badges-section" className="mb-4 scroll-mt-4">
             <h2 className="text-[19px] font-bold text-foreground tracking-tight mb-0.5">Badges</h2>
             <p className="text-[13px] text-muted-foreground">Milestones you've earned</p>
           </div>
@@ -305,7 +330,7 @@ export default function Stats() {
         <motion.div
           custom={4} variants={cardVariants} initial="hidden" animate="visible"
           className="mb-8">
-          <div className="mb-4">
+          <div id="coverage-section" className="mb-4 scroll-mt-4">
             <h2 className="text-[19px] font-bold text-foreground tracking-tight mb-0.5">Bible Coverage</h2>
             <p className="text-[13px] text-muted-foreground">Your progress across Scripture</p>
           </div>
@@ -317,7 +342,8 @@ export default function Stats() {
         {/* Records Section */}
         <motion.div
           custom={5} variants={cardVariants} initial="hidden" animate="visible"
-          className="mb-8">
+          id="records-section"
+          className="mb-8 scroll-mt-4">
           <PersonalRecordsCard records={trackerStats.records} currentStreak={currentStreak} />
         </motion.div>
 
@@ -348,8 +374,13 @@ export default function Stats() {
             <div className="flex justify-center py-8"><LoadingSpinner /></div>
           ) : (
             <>
-              <p className="text-[3.5rem] font-black tracking-tight leading-none mb-1" style={{ color: 'rgb(34,197,94)' }}>{lifetimeTotal}x</p>
-              <p className="text-[13px] text-muted-foreground/60 mb-4">complete read-throughs</p>
+              {/* Before the first full read-through, lead with progress rather than "0x". */}
+              <p className="text-[3.5rem] font-black tracking-tight leading-none mb-1" style={{ color: 'rgb(34,197,94)' }}>
+                {lifetimeTotal > 0 ? `${lifetimeTotal}x` : `${lifetimeStats.percentToNext}%`}
+              </p>
+              <p className="text-[13px] text-muted-foreground/60 mb-4">
+                {lifetimeTotal > 0 ? (lifetimeTotal === 1 ? 'complete read-through' : 'complete read-throughs') : 'through your first read'}
+              </p>
 
               <div className="pt-4 border-t border-border/50">
                 <div className="flex items-center justify-between mb-2">
@@ -365,7 +396,7 @@ export default function Stats() {
                     style={{ background: 'linear-gradient(90deg, rgb(34,197,94) 0%, rgb(74,222,128) 100%)' }}
                   />
                 </div>
-                <p className="text-[11px] text-muted-foreground/40 mt-2">toward next completion</p>
+                <p className="text-[11px] text-muted-foreground/40 mt-2">{lifetimeTotal > 0 ? 'toward next completion' : 'toward your first completion'}</p>
               </div>
             </>
           )}

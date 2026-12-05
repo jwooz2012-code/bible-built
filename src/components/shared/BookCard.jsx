@@ -1,7 +1,8 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 
-export default function BookCard({ book, completions, chaptersRead = 0, onClick, compact = false }) {
+// `tile`: the small three-across tile of the Home book grid, where a long name wraps onto two lines.
+export default function BookCard({ book, completions, chaptersRead = 0, onClick, compact = false, tile = false }) {
   // Progress through the current read-through; a finished book with no new pass started shows full.
   const progress = chaptersRead > 0
     ? Math.min(chaptersRead / book.chapters, 1)
@@ -11,10 +12,10 @@ export default function BookCard({ book, completions, chaptersRead = 0, onClick,
     <motion.button
       whileTap={{ scale: 0.97 }}
       onClick={onClick}
-      className={`bg-card border border-border rounded-xl text-left transition-all relative overflow-hidden shadow-sm hover:shadow-md group ${compact ? 'p-2 h-12' : 'p-2.5 h-14'}`}
+      className={`bg-card border border-border rounded-xl text-left transition-all relative overflow-hidden shadow-sm hover:shadow-md group ${tile ? 'px-2 py-1.5 h-[50px]' : compact ? 'p-2 h-12' : 'p-2.5 h-14'}`}
       style={{
-        minHeight: compact ? '48px' : '56px',
-        maxHeight: compact ? '48px' : '56px',
+        minHeight: tile ? '50px' : compact ? '48px' : '56px',
+        maxHeight: tile ? '50px' : compact ? '48px' : '56px',
         transition: 'all 0.15s ease',
         boxShadow: completions > 0 ? '0 0 0 0 var(--energy-glow)' : undefined
       }}
@@ -41,18 +42,26 @@ export default function BookCard({ book, completions, chaptersRead = 0, onClick,
           : { bg: 'linear-gradient(135deg, #1a1a1a, #3a3a3a)', border: 'rgba(255,255,255,0.25)', shadow: '0 2px 8px rgba(0,0,0,0.4)' };
         return (
           <div
-            className="absolute top-1.5 right-1.5 w-[22px] h-[22px] rounded-full flex items-center justify-center z-20"
+            className={`absolute rounded-full flex items-center justify-center z-20 ${tile ? 'top-1 right-1 w-[17px] h-[17px]' : 'top-1.5 right-1.5 w-[22px] h-[22px]'}`}
             style={{ background: tierStyles.bg, border: `1.5px solid ${tierStyles.border}`, boxShadow: tierStyles.shadow }}
           >
-            <span className="text-[10px] font-bold leading-none" style={{ color: '#fff', lineHeight: 1 }}>
+            <span className={`${tile ? 'text-[9px]' : 'text-[10px]'} font-bold leading-none`} style={{ color: '#fff', lineHeight: 1 }}>
               {completions}
             </span>
           </div>
         );
       })()}
       <div className="relative z-10 flex items-center h-full">
-        <div className={`flex flex-col w-full ${compact ? 'pr-7' : 'pr-8'}`}>
-          <h3 className={`font-semibold text-foreground leading-tight whitespace-nowrap overflow-hidden text-ellipsis ${compact ? 'text-sm' : 'text-base'}`}>{book.name}</h3>
+        <div className={`flex flex-col w-full ${tile ? '' : compact ? 'pr-7' : 'pr-8'}`}>
+          {tile ? (
+            <h3 className="font-semibold text-foreground text-[13px] leading-[1.15] line-clamp-2">
+              {/* Keeps the first line clear of the badge; a long word moves down to a full-width line. */}
+              {completions > 0 && <span aria-hidden="true" style={{ float: 'right', width: 14, height: 14 }} />}
+              {book.name}
+            </h3>
+          ) : (
+            <h3 className={`font-semibold text-foreground leading-tight whitespace-nowrap overflow-hidden text-ellipsis ${compact ? 'text-sm' : 'text-base'}`}>{book.name}</h3>
+          )}
         </div>
       </div>
       {progress > 0 && (
