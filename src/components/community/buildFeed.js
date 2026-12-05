@@ -74,7 +74,7 @@ export function streakMilestones(logs, { truncated = false } = {}) {
  * `historyCap` is how many logs per person the server returns; anyone at the cap may be
  * missing older history, so their milestones are computed conservatively.
  */
-export function buildFeed(logs, { now = Date.now(), days = 14, limit = 60, historyCap = 500 } = {}) {
+export function buildFeed(logs, { now = Date.now(), days = 14, limit = 60, historyCap = 500, milestones = null } = {}) {
   const since = now - days * DAY_MS;
   const byUser = new Map();
   logs.forEach((l) => {
@@ -96,6 +96,7 @@ export function buildFeed(logs, { now = Date.now(), days = 14, limit = 60, histo
     });
     sessions.forEach((s) => items.push({ ...s, label: `${s.book} ${formatChapterRanges(s.chapters)}`, count: new Set(s.chapters).size }));
 
+    if (milestones) return; // worked out by the server from full histories (added below)
     const truncated = userLogs.length >= historyCap;
     bookCompletions(userLogs, { truncated }).filter((e) => e.time >= since).forEach((e) => items.push({
       type: 'milestone', kind: 'book', key: `m:book:${userId}:${e.book}:${e.dateKey}`, userId, book: e.book, dateKey: e.dateKey,
@@ -105,6 +106,16 @@ export function buildFeed(logs, { now = Date.now(), days = 14, limit = 60, histo
       type: 'milestone', kind: 'streak', key: `m:streak:${userId}:${e.days}:${e.dateKey}`, userId, days: e.days, dateKey: e.dateKey,
       time: e.time + 2, label: `${e.days}-day streak`,
     }));
+  });
+
+  // Milestones the server already found ({ kind, userId, book | days, dateKey, time }).
+  (milestones ?? []).forEach((e) => {
+    if (!e?.userId || e.time < since) return;
+    if (e.kind === 'book') {
+      items.push({ type: 'milestone', kind: 'book', key: `m:book:${e.userId}:${e.book}:${e.dateKey}`, userId: e.userId, book: e.book, dateKey: e.dateKey, time: e.time + 1, label: `Finished ${e.book}` });
+    } else if (e.kind === 'streak') {
+      items.push({ type: 'milestone', kind: 'streak', key: `m:streak:${e.userId}:${e.days}:${e.dateKey}`, userId: e.userId, days: e.days, dateKey: e.dateKey, time: e.time + 2, label: `${e.days}-day streak` });
+    }
   });
 
   return items

@@ -16,7 +16,7 @@ import WeeklyRecapCard from '@/components/social/WeeklyRecapCard';
 import GroupBoards from '@/components/group/GroupBoards';
 import GroupSectionTabs from '@/components/group/GroupSectionTabs';
 import { boardHasNew } from '@/components/group/boardSeen';
-import { useGroupData, groupDataKey, myGroupsKey } from '@/components/group/useGroupData';
+import { useGroupData, groupDataKey, myGroupsKey, isSummary } from '@/components/group/useGroupData';
 
 // The section each group last had open, remembered on this device.
 const SECTIONS = ['leaders', 'takeaway', 'prayer', 'activity'];
@@ -133,6 +133,9 @@ export default function GroupDetail() {
   const group = groupData?.group ?? null;
   const members = useMemo(() => groupData?.members ?? [], [groupData]);
   const allLogs = useMemo(() => groupData?.logs ?? [], [groupData]);
+  // Newer servers send each member's stats and only recent reading; older ones send full histories.
+  const summary = isSummary(groupData);
+  const milestones = summary ? (groupData?.milestones ?? []) : null;
   const feedUsers = useMemo(() => Object.fromEntries(members.map((u) => [u.id, u])), [members]);
   const setGroup = (updated) => queryClient.setQueryData(groupDataKey(groupId), (d) => (d ? { ...d, group: updated } : d));
   const [recap, setRecap] = useState(null);
@@ -187,6 +190,7 @@ export default function GroupDetail() {
   const today = getDateKey();
   const graceAvailableByMonth = useMemo(() => {
     const map = {};
+    if (summary) return map; // the server already worked out streaks
     const currentMonthKey = today.substring(0, 7);
     if (allLogs && allLogs.length) {
       const months = new Set(allLogs.map(l => l.dateKey.substring(0, 7)));
@@ -198,9 +202,13 @@ export default function GroupDetail() {
       map[currentMonthKey] = 2;
     }
     return map;
-  }, [allLogs, today]);
+  }, [allLogs, today, summary]);
 
   const withStats = useMemo(() => members.map(m => {
+    if (summary) {
+      const s = m.stats ?? {};
+      return { member: m, weekChapters: s.weekChapters ?? 0, streak: s.streak ?? 0, xp: m.xpBalance ?? m.spendableXp ?? 0 };
+    }
     const now = new Date(); now.setHours(0,0,0,0); now.setDate(now.getDate() - now.getDay());
     const weekKey = getDateKey(now);
     const weekLogs = allLogs.filter(l => l.userId === m.id && l.dateKey >= weekKey && l.dateKey <= today);
@@ -213,7 +221,7 @@ export default function GroupDetail() {
     
     const xp = m.xpBalance ?? m.spendableXp ?? 0;
     return { member: m, weekChapters: weekLogs.length, streak, xp };
-  }), [members, allLogs, today, graceAvailableByMonth]);
+  }), [members, allLogs, today, graceAvailableByMonth, summary]);
 
   const leaderboards = useMemo(() => ({
     streak: [...withStats].sort((a, b) => b.streak - a.streak),
@@ -543,6 +551,7 @@ export default function GroupDetail() {
                 people={members}
                 meId={user?.id}
                 historyCap={2000}
+                milestones={milestones}
                 canCheer={isMember}
                 emptyTitle="No activity yet"
                 emptyText="Start reading to see activity here"
