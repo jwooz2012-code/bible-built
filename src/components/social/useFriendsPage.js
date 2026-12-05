@@ -43,6 +43,7 @@ function save(userId, data) {
       groups: data.groups ?? [],
       people: data.people ?? [],
       readDays: data.readDays ?? {},
+      ...(data.streaks ? { streaks: data.streaks, format: data.format } : {}),
       logs: (data.logs ?? []).filter((l) => l.dateKey === today),
     };
     let text = JSON.stringify(lite);
@@ -53,13 +54,17 @@ function save(userId, data) {
   }
 }
 
-/** The Friends page data: { friends, pending, pendingUsers, groups, people, logs, readDays }. */
+/**
+ * The Friends page data: { friends, pending, pendingUsers, groups, people, logs } plus, from
+ * an up-to-date server, { format: 'summary-1', streaks, milestones }, or from an older one, { readDays }.
+ */
 export function useFriendsPage(userId) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: friendsPageKey(userId),
     queryFn: async () => {
-      const res = await base44.functions.invoke('getFriendsPage', {});
+      // Ask for summaries (friends' streaks and recent reading) rather than full histories.
+      const res = await base44.functions.invoke('getFriendsPage', { summary: true, today: getDateKey() });
       return res.data ?? {};
     },
     enabled: !!userId,
@@ -80,6 +85,11 @@ export function useFriendsPage(userId) {
 
   return query;
 }
+
+/** A friend's current streak: worked out by the server, or from the days they read (older servers). */
+export const friendStreak = (data, friendId, today = getDateKey()) => (data?.streaks
+  ? data.streaks[friendId] ?? 0
+  : streakFromDays(data?.readDays?.[friendId], today));
 
 /** A friend's current streak from the days they read: same rule as everywhere else (2 grace days a month). */
 export function streakFromDays(days, today = getDateKey()) {

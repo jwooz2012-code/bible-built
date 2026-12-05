@@ -12,11 +12,12 @@ import { groupByDateKey, computeStreakWithGrace } from '@/components/trackers/de
 import { getDateKey } from '@/components/bible/utils/dateUtils';
 import CommunityFeed from '@/components/community/CommunityFeed';
 import CheerButton from '@/components/community/CheerButton';
+import { useCheersFor } from '@/components/community/useCheers';
 import WeeklyRecapCard from '@/components/social/WeeklyRecapCard';
 import GroupBoards from '@/components/group/GroupBoards';
 import GroupSectionTabs from '@/components/group/GroupSectionTabs';
 import { boardHasNew } from '@/components/group/boardSeen';
-import { useGroupData, groupDataKey, myGroupsKey } from '@/components/group/useGroupData';
+import { useGroupData, groupDataKey, myGroupsKey, isSummary } from '@/components/group/useGroupData';
 
 // The section each group last had open, remembered on this device.
 const SECTIONS = ['leaders', 'takeaway', 'prayer', 'activity'];
@@ -111,6 +112,29 @@ function LeaderRow({ rank, member, stat, unit, isMe, canCheer, onViewProfile }) 
   );
 }
 
+/** What someone outside the group sees: who's in it, and that joining shows the rest. */
+function GroupPreview({ members, onViewProfile }) {
+  return (
+    <div className="mt-5">
+      <div className="rounded-2xl border border-border bg-card overflow-hidden">
+        {members.map((m) => {
+          const name = m.displayName || m.full_name || 'Member';
+          return (
+            <button key={m.id} onClick={() => onViewProfile(m.id)}
+              className="w-full flex items-center gap-3 px-4 py-3 border-b border-border last:border-0 text-left">
+              <AvatarDisplay initials={name[0]?.toUpperCase() ?? '?'} avatarData={m} size={36} />
+              <p className="flex-1 min-w-0 text-sm font-semibold text-foreground truncate">{name}</p>
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-4 text-center text-sm text-muted-foreground">
+        Join this group to see its reading, leaderboard and activity.
+      </p>
+    </div>
+  );
+}
+
 export default function GroupDetail() {
   const navigate = useNavigate();
   const { user, updateUser } = useAuth();
@@ -129,11 +153,25 @@ export default function GroupDetail() {
 
   const queryClient = useQueryClient();
   // Remembered between visits: a group opened in the last few minutes shows instantly and refreshes quietly.
-  const { data: groupData, isLoading: loading, isError: loadFailed, refetch } = useGroupData(groupId);
+  const { data: groupData, isLoading: loading, isError: loadFailed, refetch } = useGroupData(groupId, user?.id);
   const group = groupData?.group ?? null;
   const members = useMemo(() => groupData?.members ?? [], [groupData]);
   const allLogs = useMemo(() => groupData?.logs ?? [], [groupData]);
+  // Newer servers send each member's stats and only recent reading; older ones send full histories.
+  const summary = isSummary(groupData);
+  const milestones = summary ? (groupData?.milestones ?? []) : null;
+  // Someone who isn't in the group only gets names and pictures (the server sends nothing else).
+  const preview = !!groupData?.preview;
   const feedUsers = useMemo(() => Object.fromEntries(members.map((u) => [u.id, u])), [members]);
+  // Cheers for everyone in the group start loading straight away (the Groups list already knows
+  // who's in it), alongside the group data rather than after it.
+  const listedGroup = queryClient.getQueryData(myGroupsKey(user?.id))?.find((g) => g.id === groupId);
+  const cheerGroup = group ?? listedGroup;
+  const cheerIds = useMemo(
+    () => (cheerGroup ? [...new Set([cheerGroup.ownerId, ...(cheerGroup.memberIds ?? [])])].filter(Boolean) : []),
+    [cheerGroup],
+  );
+  useCheersFor(preview ? [] : cheerIds);
   const setGroup = (updated) => queryClient.setQueryData(groupDataKey(groupId), (d) => (d ? { ...d, group: updated } : d));
   const [recap, setRecap] = useState(null);
   const [tab, setTab] = useState('streak');
@@ -187,6 +225,7 @@ export default function GroupDetail() {
   const today = getDateKey();
   const graceAvailableByMonth = useMemo(() => {
     const map = {};
+    if (summary) return map; // the server already worked out streaks
     const currentMonthKey = today.substring(0, 7);
     if (allLogs && allLogs.length) {
       const months = new Set(allLogs.map(l => l.dateKey.substring(0, 7)));
@@ -198,9 +237,13 @@ export default function GroupDetail() {
       map[currentMonthKey] = 2;
     }
     return map;
-  }, [allLogs, today]);
+  }, [allLogs, today, summary]);
 
   const withStats = useMemo(() => members.map(m => {
+    if (summary) {
+      const s = m.stats ?? {};
+      return { member: m, weekChapters: s.weekChapters ?? 0, streak: s.streak ?? 0, xp: m.xpBalance ?? m.spendableXp ?? 0 };
+    }
     const now = new Date(); now.setHours(0,0,0,0); now.setDate(now.getDate() - now.getDay());
     const weekKey = getDateKey(now);
     const weekLogs = allLogs.filter(l => l.userId === m.id && l.dateKey >= weekKey && l.dateKey <= today);
@@ -213,7 +256,7 @@ export default function GroupDetail() {
     
     const xp = m.xpBalance ?? m.spendableXp ?? 0;
     return { member: m, weekChapters: weekLogs.length, streak, xp };
-  }), [members, allLogs, today, graceAvailableByMonth]);
+  }), [members, allLogs, today, graceAvailableByMonth, summary]);
 
   const leaderboards = useMemo(() => ({
     streak: [...withStats].sort((a, b) => b.streak - a.streak),
@@ -442,6 +485,10 @@ export default function GroupDetail() {
           </div>
         )}
 
+        {preview ? (
+          <GroupPreview members={members} onViewProfile={(id) => navigate(`/user-detail?id=${id}`)} />
+        ) : (
+        <>
         {recap && (
           <div className="mt-4">
             <WeeklyRecapCard
@@ -543,6 +590,8 @@ export default function GroupDetail() {
                 people={members}
                 meId={user?.id}
                 historyCap={2000}
+                milestones={milestones}
+                cheerIds={cheerIds}
                 canCheer={isMember}
                 emptyTitle="No activity yet"
                 emptyText="Start reading to see activity here"
@@ -550,6 +599,8 @@ export default function GroupDetail() {
             )}
           </div>
         </div>
+        </>
+        )}
       </div>
     </div>
   );

@@ -3,7 +3,7 @@ import Holly from '@/components/holiday/Holly';
 import WeeklyRecapCard from '@/components/social/WeeklyRecapCard';
 import NotificationsBell from '@/components/notifications/NotificationsBell';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { useFriendsPage, streakFromDays } from '@/components/social/useFriendsPage';
+import { useFriendsPage, friendStreak } from '@/components/social/useFriendsPage';
 import { Users, UserPlus, Search, Plus, X, Check, ChevronRight, RefreshCw, Sparkles, Copy, CheckCheck } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { base44 } from '@/api/base44Client';
@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
 import CommunityFeed from '@/components/community/CommunityFeed';
 import CheerButton from '@/components/community/CheerButton';
+import { useCheersFor } from '@/components/community/useCheers';
 import { readOnDay, latestBookByUser } from '@/components/community/buildFeed';
 import { boardHasNew } from '@/components/group/boardSeen';
 import { useQueryClient } from '@tanstack/react-query';
@@ -130,7 +131,10 @@ export default function Social() {
   const feedLogs = pageData?.logs ?? [];
   const feedPeople = pageData?.people ?? [];
   const feedUsers = Object.fromEntries(feedPeople.map((u) => [u.id, u]));
-  const readDays = pageData?.readDays ?? {};
+  // Cheers for everyone in the feed start loading now (from the saved copy on a return visit), not once the feed is built.
+  const feedPeopleIds = feedPeople.map((u) => u.id);
+  useCheersFor(feedPeopleIds);
+  const feedMilestones = pageData?.format === 'summary-1' ? (pageData.milestones ?? []) : null;
   const refetchPage = page.refetch;
   const refresh = useCallback(() => refetchPage(), [refetchPage]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -357,7 +361,7 @@ export default function Social() {
             {[...friends]
               .sort((a, b) => readToday.has(b.id) - readToday.has(a.id))
               .map((f, i) => (
-                <FriendCard key={f.id} friend={f} index={i} readToday={readToday.has(f.id)} book={todaysBooks.get(f.id)} streak={streakFromDays(readDays[f.id], todayKey)} />
+                <FriendCard key={f.id} friend={f} index={i} readToday={readToday.has(f.id)} book={todaysBooks.get(f.id)} streak={friendStreak(pageData, f.id, todayKey)} />
               ))}
           </div>
         )}
@@ -580,6 +584,8 @@ export default function Social() {
       ) : (
       <CommunityFeed
         logs={feedLogs}
+        milestones={feedMilestones}
+        cheerIds={feedPeopleIds}
         usersById={feedUsers}
         people={feedPeople}
         meId={user?.id}

@@ -94,12 +94,30 @@ export function present(post: any, meId: string, group: any, authors: Record<str
   };
 }
 
+const IN_CHUNK = 50;
+
+// Authors' profiles, 50 at a time in one lookup ($in). If Base44 doesn't honour $in (or the
+// answer doesn't check out), asks for them five at a time, as before.
 async function loadAuthors(db: any, ids: string[]) {
-  const unique = [...new Set(ids)];
+  const unique = [...new Set(ids)].filter(Boolean);
   const out: Record<string, any> = {};
-  for (let i = 0; i < unique.length; i += 5) {
-    const rows = await Promise.all(unique.slice(i, i + 5).map((id) => readWithRetry(() => db.entities.User.filter({ id }))));
-    rows.forEach((list: any[]) => { if (list?.[0]) out[list[0].id] = list[0]; });
+  for (let i = 0; i < unique.length; i += IN_CHUNK) {
+    const part = unique.slice(i, i + IN_CHUNK);
+    let rows: any[] | null = null;
+    try {
+      const got = await readWithRetry(() => db.entities.User.filter({ id: { $in: part } }));
+      if (Array.isArray(got) && got.length > 0 && got.every((u: any) => part.includes(u?.id))) rows = got;
+    } catch {
+      rows = null;
+    }
+    if (rows === null) {
+      rows = [];
+      for (let j = 0; j < part.length; j += 5) {
+        const lists = await Promise.all(part.slice(j, j + 5).map((id) => readWithRetry(() => db.entities.User.filter({ id }))));
+        lists.forEach((list: any[]) => { if (list?.[0]) rows!.push(list[0]); });
+      }
+    }
+    rows.forEach((u: any) => { if (u?.id && !out[u.id]) out[u.id] = u; });
   }
   return out;
 }
