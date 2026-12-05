@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import BadgeTiersModal from '@/components/badges/BadgeTiersModal';
 import { useTheme } from '@/components/ThemeProvider';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useHolidayDecor, CANDY_STRIPE } from '@/components/holiday/holidaySeason';
 import SantaHat from '@/components/holiday/SantaHat';
 import { BookOpen, Check, Star, Shield, Crown, Sprout, Calendar, Layers } from 'lucide-react';
@@ -124,13 +124,51 @@ function HeaderBar({ tier, isDark, onTierPillClick }) {
 }
 
 // ─── Row 2: Streak ring ───────────────────────────────────────────────────────
-function StreakRing({ animatedStreak, readToday, isDark, tier }) {
+// What tapping the ring says, by where the reader is today. Each tap shows the next one.
+export function cheerLines(streak, readToday) {
+  if (streak <= 0) return [
+    'Every journey starts with one chapter. Today is a great day to begin.',
+    'One chapter today starts your streak.',
+  ];
+  if (!readToday) return [
+    `Keep your ${streak}-day streak going: one chapter today!`,
+    `${streak} ${streak === 1 ? 'day' : 'days'} strong. Open your Bible and keep it alive.`,
+  ];
+  return [
+    `${streak} ${streak === 1 ? 'day' : 'days'} of showing up. Keep going!`,
+    '"Your word is a lamp to my feet." Psalm 119:105',
+    'Faithful in the little things. See you tomorrow!',
+    '"Let us not grow weary of doing good." Galatians 6:9',
+  ];
+}
+
+const BURST = Array.from({ length: 8 }, (_, i) => {
+  const angle = (i / 8) * Math.PI * 2 - Math.PI / 2;
+  return { x: Math.cos(angle) * 92, y: Math.sin(angle) * 92, rotate: (i % 2 ? 1 : -1) * 25 };
+});
+const CHEER_MS = 3000;
+
+function StreakRing({ animatedStreak, streak, readToday, isDark, tier }) {
   const SIZE = 140;
   const SW = 7;
   const r = (SIZE - SW) / 2;
   const [tapped, setTapped] = useState(false);
+  const [burst, setBurst] = useState(0); // bumps on each tap, to replay the flames
+  const [cheer, setCheer] = useState(null);
+  const tapCount = React.useRef(0);
+  const hideTimer = React.useRef(null);
+  const still = useReducedMotion();
   const { showDecor } = useHolidayDecor();
-  const handleTap = useCallback(() => { setTapped(true); setTimeout(() => setTapped(false), 200); }, []);
+  const handleTap = useCallback(() => {
+    setTapped(true); setTimeout(() => setTapped(false), 200);
+    const lines = cheerLines(streak, readToday);
+    setCheer(lines[tapCount.current % lines.length]);
+    tapCount.current += 1;
+    if (!still) setBurst((b) => b + 1);
+    clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setCheer(null), CHEER_MS);
+  }, [streak, readToday, still]);
+  useEffect(() => () => clearTimeout(hideTimer.current), []);
 
   return (
     <motion.div
@@ -140,7 +178,11 @@ function StreakRing({ animatedStreak, readToday, isDark, tier }) {
       style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: 16 }}
     >
       <div
+        role="button"
+        tabIndex={0}
+        aria-label={`${streak} day streak. Tap for encouragement.`}
         onClick={handleTap}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleTap(); } }}
         style={{
           position: 'relative', width: SIZE, height: SIZE,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -148,6 +190,47 @@ function StreakRing({ animatedStreak, readToday, isDark, tier }) {
           animation: tapped ? 'ring-tap 0.2s ease-out' : 'none',
         }}
       >
+        {burst > 0 && (
+          <div key={burst} aria-hidden="true" style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 3 }}>
+            {BURST.map((p, i) => (
+              <motion.span
+                key={i}
+                initial={{ x: 0, y: 0, scale: 0.4, opacity: 0, rotate: 0 }}
+                animate={{ x: p.x, y: p.y, scale: [0.4, 1.1, 0.8], opacity: [0, 1, 0], rotate: p.rotate }}
+                transition={{ duration: 0.9, ease: 'easeOut', delay: i * 0.02 }}
+                style={{ position: 'absolute', left: '50%', top: '50%', marginLeft: -10, marginTop: -12, fontSize: 20, lineHeight: 1 }}
+              >
+                🔥
+              </motion.span>
+            ))}
+          </div>
+        )}
+
+        <AnimatePresence>
+          {cheer && (
+            <motion.div
+              key={cheer}
+              role="status"
+              initial={still ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: still ? 0.15 : 0.25, ease: 'easeOut' }}
+              style={{
+                position: 'absolute', top: SIZE + 6, left: '50%', marginLeft: -140, width: 280, zIndex: 4,
+                padding: '8px 12px', borderRadius: 14, textAlign: 'center',
+                fontSize: 13, fontWeight: 600, lineHeight: 1.3,
+                color: isDark ? '#ffffff' : '#18181B',
+                background: isDark ? 'rgba(39,39,42,0.97)' : 'rgba(255,255,255,0.98)',
+                border: `1px solid ${tier.color}55`,
+                boxShadow: `0 6px 20px rgba(0,0,0,${isDark ? 0.45 : 0.12}), 0 0 12px ${tier.color}22`,
+                pointerEvents: 'none',
+              }}
+            >
+              {cheer}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {showDecor && (
           <SantaHat size={50} style={{ position: 'absolute', top: -16, right: -4, transform: 'rotate(22deg)', zIndex: 2 }} />
         )}
@@ -497,7 +580,7 @@ export default function ProgressHero({ currentStreak, records, todayLogs = [], t
         style={{ marginBottom: 0 }}
       >
         <HeaderBar tier={tier} isDark={isDark} onTierPillClick={() => setTiersModalOpen(true)} />
-        <StreakRing animatedStreak={animStreak} readToday={readToday} isDark={isDark} tier={tier} />
+        <StreakRing animatedStreak={animStreak} streak={currentStreak} readToday={readToday} isDark={isDark} tier={tier} />
         <TierProgressBar streak={currentStreak} tier={tier} isDark={isDark} />
         <StatsRibbon thisWeek={thisWeekChapters} bestWeek={records.bestRolling7} bestMonth={records.bestMonth} isDark={isDark} energyMode={energyMode} />
         <BottomCards yearChapters={yearChapters} mostReadBook={records.mostReadBook?.name} isDark={isDark} tier={tier} />
