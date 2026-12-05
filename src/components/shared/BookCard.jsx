@@ -54,7 +54,7 @@ export default function BookCard({ book, completions, chaptersRead = 0, onClick,
       <div className="relative z-10 flex items-center h-full">
         <div className={`flex flex-col w-full ${tile ? '' : compact ? 'pr-7' : 'pr-8'}`}>
           {tile ? (
-            <h3 className="font-semibold text-foreground text-[15px] leading-[1.15] line-clamp-2">
+            <h3 className="font-semibold text-foreground text-[18px] leading-[1.15] line-clamp-2">
               {/* Keeps the first line clear of the badge; a long word moves down to a full-width line. */}
               {completions > 0 && <span aria-hidden="true" style={{ float: 'right', width: 20, height: 16 }} />}
               {book.name}
