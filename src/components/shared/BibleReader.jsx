@@ -15,6 +15,7 @@ import { useHolidayDecor, prefersReducedMotion } from '@/components/holiday/holi
 import { triggerHaptic } from '@/components/utils/haptics';
 import { useChapterMarks, useVerseMarkActions, colorById, formatVerseRef } from '@/components/bible/hooks/useVerseMarks';
 import VerseActionBar from '@/components/bible/VerseActionBar';
+import { shareVerseImage } from '@/components/bible/shareVerseImage';
 import VerseNoteSheet from '@/components/bible/VerseNoteSheet';
 
 // Verse text sizes (px): 22 by default, A+ goes up to 26. Remembered per device.
@@ -473,7 +474,26 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
     if (ok) toast.success('Copied');
     else toast.error("Couldn't copy on this device");
   };
+
+  const handleShareImage = async () => {
+    const text = selectedVerses.map((v) => v.text).join(' ');
+    const reference = selectionRef;
+    try {
+      const result = await shareVerseImage({ text, reference });
+      if (result === 'downloaded') toast.success('Verse image saved');
+      if (result !== 'cancelled') setSelected([]);
+    } catch (err) {
+      console.error('Verse share failed:', err);
+      toast.error("Couldn't share on this device");
+    }
+  };
   const chapterTitle = `${book.name} ${chapter}`;
+  // Rough reading time at a relaxed pace for KJV prose (about 180 words a minute).
+  const readMinutes = useMemo(() => {
+    if (!verses.length) return null;
+    const words = verses.reduce((n, v) => n + String(v.text || '').split(/\s+/).filter(Boolean).length, 0);
+    return Math.max(1, Math.round(words / 180));
+  }, [verses]);
   const fontSize = FONT_SIZES[fontSizeIdx];
   const changeFontSize = (step) => {
     const next = Math.min(Math.max(fontSizeIdx + step, 0), FONT_SIZES.length - 1);
@@ -526,7 +546,12 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
           >
             <ChevronLeft className="w-5 h-5 text-foreground" />
           </button>
-          <span className="text-sm font-semibold text-foreground min-w-[90px] text-center">{chapterTitle}</span>
+          <div className="min-w-[90px] flex flex-col items-center leading-tight">
+            <span className="text-sm font-semibold text-foreground text-center">{chapterTitle}</span>
+            {readMinutes && !isLoading && (
+              <span className="text-[11px] text-muted-foreground" data-read-time>About {readMinutes} min</span>
+            )}
+          </div>
           <button
             onClick={handleNextChapter}
             disabled={chapter >= book.chapters}
@@ -655,6 +680,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
           onClear={handleClearHighlight}
           onNote={handleNote}
           onCopy={handleCopy}
+          onShare={handleShareImage}
           onClose={() => setSelected([])}
         />
       )}
