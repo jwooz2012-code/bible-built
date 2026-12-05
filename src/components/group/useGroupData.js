@@ -74,6 +74,14 @@ function save(userId, groupId, data) {
   }
 }
 
+// A busy moment (Base44 refusing, which the server reports as 503) or a dropped connection is
+// retried once, after a short pause, so the page doesn't fail on a blip; anything else
+// (like not being allowed to see the group) shows straight away.
+const statusOf = (err) => err?.status ?? err?.response?.status;
+const isTemporary = (err) => { const s = statusOf(err); return s === undefined || s === 429 || s >= 500; };
+const retryOnce = (count, err) => count < 1 && isTemporary(err);
+const retryPause = () => 1500 + Math.random() * 1000;
+
 /** True when the reply has per-member stats and only recent reading (see getGroupData). */
 export const isSummary = (data) => data?.format === 'summary-1';
 
@@ -90,6 +98,8 @@ export function useGroupData(groupId, userId) {
     enabled: !!groupId,
     staleTime: FRESH_MS,
     gcTime: KEEP_MS,
+    retry: retryOnce,
+    retryDelay: retryPause,
     placeholderData: () => readSaved(userId, groupId),
   });
 
@@ -110,5 +120,6 @@ export function prefetchGroupData(queryClient, groupId) {
     queryFn: () => fetchGroupData(groupId),
     staleTime: FRESH_MS,
     gcTime: KEEP_MS,
+    retry: false, // only a head start: opening the group loads (and retries) it anyway
   }).catch(() => {});
 }

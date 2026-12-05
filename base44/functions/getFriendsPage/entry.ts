@@ -368,7 +368,9 @@ Deno.serve(async (req) => {
     const { status, body } = await handleGetFriendsPage(base44, user, input);
     return Response.json(body, { status });
   } catch (err) {
-    console.error('[getFriendsPage] Error:', (err as Error)?.message);
+    console.error('[getFriendsPage] Error:', statusOf(err) ?? '', (err as Error)?.message);
+    // Base44 refused for being busy even after retries: say so, so the app can try again shortly.
+    if (statusOf(err) === 429) return Response.json({ error: 'Busy, try again', busy: true }, { status: 503, headers: { 'Retry-After': '2' } });
     return Response.json({ error: 'Could not load your friends' }, { status: 500 });
   }
 });

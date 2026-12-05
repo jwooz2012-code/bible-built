@@ -235,7 +235,9 @@ export default function Profile() {
                     <SantaHat size={13} style={{ position: 'absolute', top: -7, left: 3, transform: 'rotate(18deg)' }} />
                   )}
                 </span>
-                <span className="text-[13px] font-semibold text-orange-400">{currentStreak}-day streak</span>
+                <span className="text-[13px] font-semibold text-orange-400">
+                  {currentStreak > 0 ? `${currentStreak}-day streak` : 'Start a streak today'}
+                </span>
               </div>
 
               {/* Stats row */}
@@ -312,8 +314,8 @@ export default function Profile() {
               </div>
             </TapRow>
 
-            {/* ── Accountability ── */}
-            <SectionHeader title="Accountability" />
+            {/* ── Share & encourage ── */}
+            <SectionHeader title="Share & Encourage" />
             <div className="space-y-2">
               <TapRow onPress={() => setShowShareSheet(true)}
                 className="w-full flex items-center justify-between px-4 py-3.5 bg-card border border-border/60 rounded-xl hover:bg-accent/30 transition-colors"
@@ -346,7 +348,7 @@ export default function Profile() {
             {/* ── Rewards ── */}
             <SectionHeader title="Rewards" />
             <div className="space-y-2">
-              <ProfileRow icon={Zap} label="XP Wallet ›" onPress={() => navigate('/treasury')} />
+              <ProfileRow icon={Zap} label="XP Wallet" onPress={() => navigate('/treasury')} />
             </div>
 
             {/* ── Settings ── */}
