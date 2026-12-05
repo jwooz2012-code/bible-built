@@ -206,7 +206,43 @@ async function rowsWhereIn(db: any, entity: string, field: string, ids: string[]
 // A member can have more than one wallet from older versions; the one with the most XP counts.
 const xpOf = (w: any) => Math.max(w?.xpBalance || 0, w?.spendableXp || 0, w?.progressXpTotal || 0);
 
-export async function handleGetGroupData(base44: any, _user: any, body: any) {
+// A name to show for someone who never set one: the part of their email before the @
+// (as cheer notifications already do). The email itself is never sent to anyone.
+// Base44 stamps every record with `created_by`, the creator's email: never pass it on.
+const noEmail = <T,>(row: T): T => {
+  if (!row || typeof row !== 'object') return row;
+  const { created_by: _email, ...rest } = row as any;
+  return rest as T;
+};
+
+export function nameOf(u: any) {
+  if (u?.full_name || u?.displayName) return u.full_name;
+  return typeof u?.email === 'string' && u.email.includes('@') ? u.email.split('@')[0] : u?.full_name;
+}
+
+const publicMember = (u: any) => ({
+  id: u.id,
+  full_name: nameOf(u),
+  displayName: u.displayName,
+  avatarType: u.avatarType,
+  avatarPhotoUrl: u.avatarPhotoUrl,
+  avatarEmoji: u.avatarEmoji,
+  avatarDefaultId: u.avatarDefaultId,
+});
+
+// What someone outside the group may see of it: its name and picture, and who's in it.
+const publicGroup = (g: any) => ({
+  id: g.id,
+  name: g.name,
+  avatarUrl: g.avatarUrl,
+  ownerId: g.ownerId,
+  memberIds: g.memberIds ?? [],
+  created_date: g.created_date,
+});
+
+export const isGroupMember = (g: any, userId: string) => !!userId && (g?.ownerId === userId || (g?.memberIds ?? []).includes(userId));
+
+export async function handleGetGroupData(base44: any, user: any, body: any) {
   const db = base44.asServiceRole.entities;
   const groupId = body?.groupId;
   if (!groupId) return { status: 400, body: { error: 'groupId required' } };
@@ -215,7 +251,17 @@ export async function handleGetGroupData(base44: any, _user: any, body: any) {
   if (!group) return { status: 404, body: { error: 'Group not found' } };
 
   const memberIds: string[] = [...new Set<string>((group.memberIds ?? []).filter((id: unknown) => typeof id === 'string' && id))];
-  if (memberIds.length === 0) return { status: 200, body: { group, members: [], logs: [], graceDays: [] } };
+  // Not a member (e.g. opening an invite link before joining): names and pictures only,
+  // no reading, XP or streaks, and none of that is even read from the database.
+  if (!isGroupMember(group, user?.id)) {
+    const rows = await rowsWhereIn(db, 'User', 'id', memberIds);
+    const members = memberIds.map((id) => rows.find((u: any) => u.id === id)).filter(Boolean).map(publicMember);
+    return {
+      status: 200,
+      body: { ...(body?.summary ? { format: 'summary-1', milestones: [] } : { graceDays: [] }), preview: true, group: publicGroup(group), members, logs: [] },
+    };
+  }
+  if (memberIds.length === 0) return { status: 200, body: { group: noEmail(group), members: [], logs: [], graceDays: [] } };
 
   // Profiles and wallets in one lookup each; reading history per member (each is capped).
   const [userRows, walletRows, logLists] = await Promise.all([
@@ -230,15 +276,14 @@ export async function handleGetGroupData(base44: any, _user: any, body: any) {
   const logs: any[] = [];
   memberIds.forEach((id, i) => {
     const memberLogs = (logLists[i] as any[]) ?? [];
-    logs.push(...memberLogs);
+    logs.push(...memberLogs.map(noEmail));
     const u = (userRows ?? []).find((row: any) => row.id === id);
     if (!u) return; // account no longer exists
     const best = (walletsByUser.get(id) ?? []).reduce((top: any, w: any) => (!top || xpOf(w) > xpOf(top) ? w : top), null);
     members.push({
       id: u.id,
-      full_name: u.full_name,
+      full_name: nameOf(u),
       displayName: u.displayName,
-      email: u.email,
       xpBalance: xpOf(best ?? {}),
       avatarType: u.avatarType,
       avatarPhotoUrl: u.avatarPhotoUrl,
@@ -259,11 +304,11 @@ export async function handleGetGroupData(base44: any, _user: any, body: any) {
     logs.forEach((l: any) => { if (isDateKey(l?.dateKey)) graceMonths.add(l.dateKey.substring(0, 7)); });
     const { recentLogs, milestones, stats } = summarizeReading(listsById, { today, weekStart, now: Date.now(), historyCap: LOGS_PER_MEMBER, graceMonths });
     const withStats = members.map((m) => ({ ...m, stats: stats[m.id] ?? { streak: 0, weekChapters: 0, readToday: false } }));
-    return { status: 200, body: { format: 'summary-1', group, members: withStats, logs: recentLogs, milestones } };
+    return { status: 200, body: { format: 'summary-1', group: noEmail(group), members: withStats, logs: recentLogs, milestones } };
   }
 
   // graceDays stays in the reply for older app versions; the group page doesn't use it.
-  return { status: 200, body: { group, members, logs, graceDays: [] } };
+  return { status: 200, body: { group: noEmail(group), members, logs, graceDays: [] } };
 }
 
 Deno.serve(async (req) => {

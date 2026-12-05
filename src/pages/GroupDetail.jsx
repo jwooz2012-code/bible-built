@@ -112,6 +112,29 @@ function LeaderRow({ rank, member, stat, unit, isMe, canCheer, onViewProfile }) 
   );
 }
 
+/** What someone outside the group sees: who's in it, and that joining shows the rest. */
+function GroupPreview({ members, onViewProfile }) {
+  return (
+    <div className="mt-5">
+      <div className="rounded-2xl border border-border bg-card overflow-hidden">
+        {members.map((m) => {
+          const name = m.displayName || m.full_name || 'Member';
+          return (
+            <button key={m.id} onClick={() => onViewProfile(m.id)}
+              className="w-full flex items-center gap-3 px-4 py-3 border-b border-border last:border-0 text-left">
+              <AvatarDisplay initials={name[0]?.toUpperCase() ?? '?'} avatarData={m} size={36} />
+              <p className="flex-1 min-w-0 text-sm font-semibold text-foreground truncate">{name}</p>
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-4 text-center text-sm text-muted-foreground">
+        Join this group to see its reading, leaderboard and activity.
+      </p>
+    </div>
+  );
+}
+
 export default function GroupDetail() {
   const navigate = useNavigate();
   const { user, updateUser } = useAuth();
@@ -137,6 +160,8 @@ export default function GroupDetail() {
   // Newer servers send each member's stats and only recent reading; older ones send full histories.
   const summary = isSummary(groupData);
   const milestones = summary ? (groupData?.milestones ?? []) : null;
+  // Someone who isn't in the group only gets names and pictures (the server sends nothing else).
+  const preview = !!groupData?.preview;
   const feedUsers = useMemo(() => Object.fromEntries(members.map((u) => [u.id, u])), [members]);
   // Cheers for everyone in the group start loading straight away (the Groups list already knows
   // who's in it), alongside the group data rather than after it.
@@ -146,7 +171,7 @@ export default function GroupDetail() {
     () => (cheerGroup ? [...new Set([cheerGroup.ownerId, ...(cheerGroup.memberIds ?? [])])].filter(Boolean) : []),
     [cheerGroup],
   );
-  useCheersFor(cheerIds);
+  useCheersFor(preview ? [] : cheerIds);
   const setGroup = (updated) => queryClient.setQueryData(groupDataKey(groupId), (d) => (d ? { ...d, group: updated } : d));
   const [recap, setRecap] = useState(null);
   const [tab, setTab] = useState('streak');
@@ -460,6 +485,10 @@ export default function GroupDetail() {
           </div>
         )}
 
+        {preview ? (
+          <GroupPreview members={members} onViewProfile={(id) => navigate(`/user-detail?id=${id}`)} />
+        ) : (
+        <>
         {recap && (
           <div className="mt-4">
             <WeeklyRecapCard
@@ -570,6 +599,8 @@ export default function GroupDetail() {
             )}
           </div>
         </div>
+        </>
+        )}
       </div>
     </div>
   );

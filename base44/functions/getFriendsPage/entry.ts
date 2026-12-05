@@ -236,12 +236,25 @@ export async function groupsOf(db: any, userId: string) {
   return (all ?? []).filter((g: any) => isMemberOf(g, userId));
 }
 
-// The same public profile fields the app has always received for friends and group members.
+// A name to show for someone who never set one: the part of their email before the @
+// (as cheer notifications already do). The email itself is never sent to anyone.
+// Base44 stamps every record with `created_by`, the creator's email: never pass it on.
+const noEmail = <T,>(row: T): T => {
+  if (!row || typeof row !== 'object') return row;
+  const { created_by: _email, ...rest } = row as any;
+  return rest as T;
+};
+
+export function nameOf(u: any) {
+  if (u?.full_name || u?.displayName) return u.full_name;
+  return typeof u?.email === 'string' && u.email.includes('@') ? u.email.split('@')[0] : u?.full_name;
+}
+
+// Public profile fields for friends and group members (never their email).
 const publicProfile = (u: any, wallet: any) => ({
   id: u.id,
-  full_name: u.full_name,
+  full_name: nameOf(u),
   displayName: u.displayName,
-  email: u.email,
   spendableXp: wallet?.spendableXp ?? 0,
   avatarType: u.avatarType,
   avatarPhotoUrl: u.avatarPhotoUrl,
@@ -293,7 +306,7 @@ export async function handleGetFriendsPage(base44: any, user: any, body: any = {
   const readDays: Record<string, string[]> = {};
   readerIds.forEach((id, i) => {
     const list = logLists[i] ?? [];
-    logs.push(...list.slice(0, FEED_LOGS_PER_PERSON));
+    logs.push(...list.slice(0, FEED_LOGS_PER_PERSON).map(noEmail));
     if (friendSet.has(id)) readDays[id] = [...new Set<string>(list.map((l: any) => l.dateKey).filter(Boolean))];
   });
 
@@ -318,9 +331,9 @@ export async function handleGetFriendsPage(base44: any, user: any, body: any = {
       body: {
         format: 'summary-1',
         friends: inOrder(friendSet),
-        pending,
+        pending: pending.map(noEmail),
         pendingUsers: Object.fromEntries(requesterIds.filter((id: string) => profileById[id]).map((id: string) => [id, profileById[id]])),
-        groups,
+        groups: groups.map(noEmail),
         people: socialIds.length ? inOrder(new Set([me, ...socialIds])) : [],
         logs: recentLogs,
         milestones,
@@ -333,9 +346,9 @@ export async function handleGetFriendsPage(base44: any, user: any, body: any = {
     status: 200,
     body: {
       friends: inOrder(friendSet),
-      pending,
+      pending: pending.map(noEmail),
       pendingUsers: Object.fromEntries(requesterIds.filter((id: string) => profileById[id]).map((id: string) => [id, profileById[id]])),
-      groups,
+      groups: groups.map(noEmail),
       // Everyone in the activity feed (you, friends and group members), newest accounts first.
       people: socialIds.length ? inOrder(new Set([me, ...socialIds])) : [],
       logs,
