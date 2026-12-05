@@ -3,7 +3,8 @@ import React, { useMemo } from 'react';
 // Gentle falling snow over a full-screen view. Decorative only: no pointer
 // events, hidden from screen readers, and not shown for reduced motion.
 
-export default function Snowfall({ count = 36 }) {
+// tint: optional glow color so white flakes still show on a light page.
+export default function Snowfall({ count = 36, tint }) {
   const flakes = useMemo(
     () => Array.from({ length: count }, (_, i) => ({
       left: (i * 37) % 100,
@@ -28,6 +29,7 @@ export default function Snowfall({ count = 36 }) {
             height: f.size,
             borderRadius: '50%',
             opacity: f.opacity,
+            boxShadow: tint ? `0 0 3px 1px ${tint}` : undefined,
             animationDuration: `${f.duration}s`,
             animationDelay: `${f.delay}s`,
             '--bb-drift': `${f.drift}px`,

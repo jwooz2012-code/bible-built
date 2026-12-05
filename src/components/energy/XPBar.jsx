@@ -2,10 +2,12 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { useTheme } from '@/components/ThemeProvider';
 import { getChartColors } from '@/components/utils/chartColors';
+import { useHolidayDecor, CANDY_STRIPE } from '@/components/holiday/holidaySeason';
 
 export default function XPBar({ user, xpBalance: xpBalanceProp, walletLevel }) {
   const { resolvedTheme, energyMode } = useTheme();
   const colors = getChartColors(resolvedTheme, energyMode);
+  const { showDecor } = useHolidayDecor();
 
   // Accept xpBalance/walletLevel as direct props (from useWallet), or fall back to user entity fields
   const totalXp = xpBalanceProp ?? user?.xp ?? 0;
@@ -28,6 +30,7 @@ export default function XPBar({ user, xpBalance: xpBalanceProp, walletLevel }) {
       <div className="relative h-3 rounded-full overflow-hidden" style={{ backgroundColor: colors.track }}>
         <motion.div
           className="h-full bb-shimmer rounded-full"
+          style={showDecor ? CANDY_STRIPE : undefined}
           initial={{ width: 0 }}
           animate={{ width: `${fillPercent}%` }}
           transition={{ duration: 0.8, ease: 'easeOut' }}

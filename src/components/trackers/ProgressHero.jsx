@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import BadgeTiersModal from '@/components/badges/BadgeTiersModal';
 import { useTheme } from '@/components/ThemeProvider';
 import { motion } from 'framer-motion';
+import { useHolidayDecor, CANDY_STRIPE } from '@/components/holiday/holidaySeason';
+import SantaHat from '@/components/holiday/SantaHat';
 import { BookOpen, Check, Star, Shield, Crown, Sprout, Calendar, Layers } from 'lucide-react';
 
 // ─── Tier config ───────────────────────────────────────────────────────────────
@@ -127,6 +129,7 @@ function StreakRing({ animatedStreak, readToday, isDark, tier }) {
   const SW = 7;
   const r = (SIZE - SW) / 2;
   const [tapped, setTapped] = useState(false);
+  const { showDecor } = useHolidayDecor();
   const handleTap = useCallback(() => { setTapped(true); setTimeout(() => setTapped(false), 200); }, []);
 
   return (
@@ -145,6 +148,10 @@ function StreakRing({ animatedStreak, readToday, isDark, tier }) {
           animation: tapped ? 'ring-tap 0.2s ease-out' : 'none',
         }}
       >
+        {showDecor && (
+          <SantaHat size={50} style={{ position: 'absolute', top: -16, right: -4, transform: 'rotate(22deg)', zIndex: 2 }} />
+        )}
+
         {readToday && (
           <div style={{
             position: 'absolute',
@@ -225,6 +232,7 @@ function TierProgressBar({ streak, tier, isDark }) {
   const progress = tier.next ? Math.min(((streak - tier.min) / (tier.next - tier.min)) * 100, 100) : 100;
   const daysLeft = tier.next ? Math.max(0, tier.next - streak) : 0;
   const nextColor = getNextTierColor(tier);
+  const { showDecor } = useHolidayDecor();
 
   useEffect(() => {
     const t = setTimeout(() => setBarWidth(progress), 1000);
@@ -272,6 +280,7 @@ function TierProgressBar({ streak, tier, isDark }) {
             borderRadius: 9999, overflow: 'hidden',
             backgroundColor: tier.color,
             boxShadow: `0 0 6px ${tier.color}50`,
+            ...(showDecor ? CANDY_STRIPE : {}),
           }}
           animate={{ width: `${barWidth}%` }}
           transition={{ duration: 0.6, ease: 'easeOut' }}

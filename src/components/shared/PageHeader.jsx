@@ -1,4 +1,5 @@
 import React from 'react';
+import Holly from '@/components/holiday/Holly';
 import { motion } from 'framer-motion';
 
 export default function PageHeader({ title }) {
@@ -8,7 +9,7 @@ export default function PageHeader({ title }) {
       animate={{ opacity: 1, y: 0 }}
       className="mb-3"
     >
-      <h1 className="text-3xl font-semibold text-foreground">{title}</h1>
+      <h1 className="text-3xl font-semibold text-foreground flex items-center gap-2">{title}<Holly size={26} /></h1>
     </motion.div>
   );
 }

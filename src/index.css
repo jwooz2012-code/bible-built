@@ -157,3 +157,15 @@
 @media (prefers-reduced-motion: reduce) {
   .bb-snow { display: none; }
 }
+
+/* Glowing star on the Christmas tree. */
+@keyframes bb-star-glow {
+  0%, 100% { filter: drop-shadow(0 0 3px rgba(250, 204, 21, 0.7)); }
+  50% { filter: drop-shadow(0 0 8px rgba(250, 204, 21, 1)); }
+}
+.bb-star-glow {
+  animation: bb-star-glow 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bb-star-glow { animation: none; filter: drop-shadow(0 0 5px rgba(250, 204, 21, 0.9)); }
+}

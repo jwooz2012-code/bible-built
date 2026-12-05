@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import Holly from '@/components/holiday/Holly';
 import WeeklyRecapCard from '@/components/social/WeeklyRecapCard';
 import NotificationsBell from '@/components/notifications/NotificationsBell';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -597,6 +598,7 @@ export default function Social() {
           <div>
             <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
               Builder Community
+              <Holly size={22} />
             </h1>
             <p className="text-sm text-muted-foreground mt-0.5">Friends, groups &amp; activity</p>
           </div>

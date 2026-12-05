@@ -10,6 +10,8 @@ import { generateChapterId } from '@/components/bible/bibleData';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
 import { base44 } from '@/api/base44Client';
 import { toast } from 'sonner';
+import confetti from 'canvas-confetti';
+import { useHolidayDecor, prefersReducedMotion } from '@/components/holiday/holidaySeason';
 import { triggerHaptic } from '@/components/utils/haptics';
 import { useChapterMarks, useVerseMarkActions, colorById, formatVerseRef } from '@/components/bible/hooks/useVerseMarks';
 import VerseActionBar from '@/components/bible/VerseActionBar';
@@ -134,6 +136,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
   const [verses, setVerses] = useState([]);
   const [fontSizeIdx, setFontSizeIdx] = useState(loadFontSizeIdx);
   const [pageThemeIdx, setPageThemeIdx] = useState(loadPageThemeIdx);
+  const { showDecor } = useHolidayDecor();
 
   // Audio state
   const [audioVisible, setAudioVisible] = useState(false);
@@ -332,13 +335,28 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
       }
       setIsMarked(true);
       toast.success('Chapter marked as read');
+      // Christmas season: a little burst of snow and stars from the button.
+      if (showDecor && !prefersReducedMotion()) {
+        confetti({
+          particleCount: 45,
+          spread: 75,
+          startVelocity: 28,
+          gravity: 0.7,
+          ticks: 150,
+          scalar: 0.85,
+          shapes: ['star', 'circle'],
+          colors: ['#FFFFFF', '#FACC15', '#DC2626', '#16A34A', '#BFDBFE'],
+          origin: { x: 0.5, y: 0.9 },
+          zIndex: 100,
+        });
+      }
       onMarkRead?.({ book, chapter, chapterId, testament: book.testament });
       setTimeout(() => onClose(), 600);
     } catch (err) {
       toast.error('Failed to mark chapter');
       setIsMarkingRead(false);
     }
-  }, [demoMode, userId, isMarkingRead, isMarked, book, chapter, stopAudio, onMarkRead, onClose]);
+  }, [demoMode, userId, isMarkingRead, isMarked, book, chapter, stopAudio, onMarkRead, onClose, showDecor]);
 
   const verseList = useMemo(() => verses, [verses]);
 

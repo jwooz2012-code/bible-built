@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import Holly from '@/components/holiday/Holly';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { motion } from 'framer-motion';
@@ -149,7 +150,7 @@ export default function Stats() {
           animate={{ opacity: 1, y: 0 }}
           className="mb-5"
         >
-          <h1 className="text-3xl font-bold text-foreground tracking-tight">Statistics</h1>
+          <h1 className="text-3xl font-bold text-foreground tracking-tight flex items-center gap-2">Statistics<Holly size={26} /></h1>
         </motion.div>
 
         {recapYearFor() && <RecapEntryCard year={recapYearFor()} returnTo="/stats" />}
