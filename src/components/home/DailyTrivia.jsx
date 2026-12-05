@@ -11,7 +11,8 @@ import { rememberTriviaSeen } from './triviaSeen';
 // One Bible question a day on Home, drawn from the KJV-checked challenge questions.
 // Everyone gets the same question on the same day; the answer is remembered for the day.
 // The link to a book's full challenge only shows once the reader has finished that book,
-// so challenges still unlock the way they always have.
+// so challenges still unlock the way they always have. Once answered, the card can be closed
+// with its X, and it's gone the next time Home opens that day; tomorrow brings a new one.
 
 const STORAGE_PREFIX = 'bb_trivia_';
 const ANSWER_KEY = /^bb_trivia_\d{4}-\d{2}-\d{2}$/;
@@ -89,6 +90,8 @@ export default function DailyTrivia({ logs = [] }) {
   const dateKey = getDateKey();
   const trivia = useMemo(() => triviaFor(dateKey), [dateKey]);
   const [picked, setPicked] = useState(() => loadAnswer(dateKey));
+  // Already answered on an earlier visit today: nothing to show until tomorrow's question.
+  const [closed, setClosed] = useState(() => loadAnswer(dateKey) !== null);
   if (!trivia) return null;
 
   const { question, order } = trivia;
@@ -105,71 +108,93 @@ export default function DailyTrivia({ logs = [] }) {
   };
 
   return (
-    <div className="mb-5 bg-card border border-border rounded-2xl p-4" data-daily-trivia>
-      <div className="flex items-center gap-2 mb-2">
-        <Lightbulb className="w-4 h-4 text-amber-500" />
-        <span className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Daily Bible trivia</span>
-        <span className="ml-auto text-[11px] text-muted-foreground">{question.kind}</span>
-      </div>
-      <p className="text-[15px] font-medium text-foreground leading-snug">{question.prompt}</p>
+    <AnimatePresence initial={false}>
+      {!closed && (
+        <motion.div
+          key="daily-trivia"
+          exit={{ opacity: 0, height: 0, marginBottom: 0 }}
+          transition={{ duration: 0.25 }}
+          style={{ overflow: 'hidden' }}
+          className="mb-5"
+        >
+          <div className="bg-card border border-border rounded-2xl p-4" data-daily-trivia>
+            <div className="flex items-center gap-2 mb-2">
+              <Lightbulb className="w-4 h-4 text-amber-500" />
+              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Daily Bible trivia</span>
+              <span className="ml-auto text-[11px] text-muted-foreground">{question.kind}</span>
+              {answered && (
+                <button
+                  type="button"
+                  onClick={() => setClosed(true)}
+                  aria-label="Close today's trivia"
+                  className="-my-1 -mr-1 w-8 h-8 flex items-center justify-center text-muted-foreground hover:text-foreground"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+            <p className="text-[15px] font-medium text-foreground leading-snug">{question.prompt}</p>
 
-      <div className="grid grid-cols-2 gap-2 mt-3">
-        {order.map(({ text, index }) => {
-          const isAnswer = index === question.answer;
-          const isPicked = index === picked;
-          let state = 'idle';
-          if (answered && isAnswer) state = 'right';
-          else if (answered && isPicked) state = 'wrong';
-          return (
-            <button
-              key={index}
-              type="button"
-              onClick={() => choose(index)}
-              disabled={answered}
-              data-choice-state={state}
-              style={
-                state === 'right'
-                  ? { borderColor: '#10B981', background: 'rgba(16,185,129,0.14)' }
-                  : state === 'wrong'
-                    ? { borderColor: '#EF4444', background: 'rgba(239,68,68,0.12)' }
-                    : undefined
-              }
-              className={`min-h-[44px] px-3 py-2 rounded-xl border text-sm font-medium text-left flex items-center gap-2 transition-colors ${
-                state !== 'idle'
-                  ? 'text-foreground'
-                  : answered
-                      ? 'border-border text-muted-foreground'
-                      : 'border-border text-foreground hover:bg-muted active:bg-muted'
-              }`}
-            >
-              <span className="flex-1">{text}</span>
-              {state === 'right' && <Check className="w-4 h-4 text-emerald-500 shrink-0" />}
-              {state === 'wrong' && <X className="w-4 h-4 text-red-500 shrink-0" />}
-            </button>
-          );
-        })}
-      </div>
+            <div className="grid grid-cols-2 gap-2 mt-3">
+              {order.map(({ text, index }) => {
+                const isAnswer = index === question.answer;
+                const isPicked = index === picked;
+                let state = 'idle';
+                if (answered && isAnswer) state = 'right';
+                else if (answered && isPicked) state = 'wrong';
+                return (
+                  <button
+                    key={index}
+                    type="button"
+                    onClick={() => choose(index)}
+                    disabled={answered}
+                    data-choice-state={state}
+                    style={
+                      state === 'right'
+                        ? { borderColor: '#10B981', background: 'rgba(16,185,129,0.14)' }
+                        : state === 'wrong'
+                          ? { borderColor: '#EF4444', background: 'rgba(239,68,68,0.12)' }
+                          : undefined
+                    }
+                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-sm font-medium text-left flex items-center gap-2 transition-colors ${
+                      state !== 'idle'
+                        ? 'text-foreground'
+                        : answered
+                            ? 'border-border text-muted-foreground'
+                            : 'border-border text-foreground hover:bg-muted active:bg-muted'
+                    }`}
+                  >
+                    <span className="flex-1">{text}</span>
+                    {state === 'right' && <Check className="w-4 h-4 text-emerald-500 shrink-0" />}
+                    {state === 'wrong' && <X className="w-4 h-4 text-red-500 shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
 
-      <AnimatePresence>
-        {answered && (
-          <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="mt-3">
-            <p className="text-sm font-semibold text-foreground">
-              {correct ? 'Correct! 🎉' : 'Not quite.'}
-            </p>
-            {question.explain && <p className="text-[13px] text-muted-foreground mt-1 leading-snug">{question.explain}</p>}
-            <p className="text-xs text-muted-foreground mt-1.5">{refLabel(question)} · A new question tomorrow</p>
-            {bookDone && (
-              <button
-                type="button"
-                onClick={() => navigate(`/challenge?id=${challenge.id}`, { state: { returnTo: '/home' } })}
-                className="mt-3 text-sm font-semibold text-primary flex items-center gap-1"
-              >
-                Take the {challenge.book} Challenge <ChevronRight className="w-4 h-4" />
-              </button>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+            <AnimatePresence>
+              {answered && (
+                <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="mt-3">
+                  <p className="text-sm font-semibold text-foreground">
+                    {correct ? 'Correct! 🎉' : 'Not quite.'}
+                  </p>
+                  {question.explain && <p className="text-[13px] text-muted-foreground mt-1 leading-snug">{question.explain}</p>}
+                  <p className="text-xs text-muted-foreground mt-1.5">{refLabel(question)} · A new question tomorrow</p>
+                  {bookDone && (
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/challenge?id=${challenge.id}`, { state: { returnTo: '/home' } })}
+                      className="mt-3 text-sm font-semibold text-primary flex items-center gap-1"
+                    >
+                      Take the {challenge.book} Challenge <ChevronRight className="w-4 h-4" />
+                    </button>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
