@@ -16,6 +16,7 @@ import { useChallengeAttempts, summarizeAttempts } from '@/components/challenge/
 import MedalBadge from '@/components/challenge/MedalBadge';
 import ChallengeQuestion from '@/components/challenge/ChallengeQuestion';
 import ChallengeResults from '@/components/challenge/ChallengeResults';
+import { triviaSeenIds } from '@/components/home/triviaSeen';
 
 function track(eventName, properties) {
   try {
@@ -65,7 +66,8 @@ export default function ChallengePage() {
     const justPlayed = stage === 'results' ? { score: answers.filter(Boolean).length, total: questions.length } : null;
     const lastIds = justPlayed ? questions.map((q) => q.id) : (summary.last?.questionIds || []);
     const best = [summary.best, justPlayed].filter(Boolean).reduce((a, b) => (!a || b.score > a.score ? b : a), null);
-    setQuestions(buildTest(challenge, lastIds));
+    // Questions from the last attempt and ones already answered as daily trivia come last.
+    setQuestions(buildTest(challenge, [...lastIds, ...triviaSeenIds()]));
     setAnswers([]);
     setCurrent(0);
     setBestBeforeAttempt(best);
