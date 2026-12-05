@@ -323,8 +323,12 @@ export default function YearRecap() {
     return () => window.removeEventListener('keydown', onKey);
   }, [next, prev, close]);
 
+  // A mouse swipe ends with a click; only a click that barely moved counts as a tap,
+  // so a swipe moves just one card.
+  const pointerDownX = useRef(null);
   const onTap = (e) => {
     if (e.target.closest('button')) return;
+    if (pointerDownX.current !== null && Math.abs(e.clientX - pointerDownX.current) > 10) return;
     const x = e.clientX / window.innerWidth;
     if (x < 0.3) prev();
     else next();
@@ -364,6 +368,7 @@ export default function YearRecap() {
     <div
       className="fixed inset-0 z-[70] text-white select-none overflow-hidden"
       style={{ background: card.bg, transition: 'background 400ms ease' }}
+      onPointerDown={(e) => { pointerDownX.current = e.clientX; }}
       onClick={onTap}
       data-recap-card={card.id}
     >
