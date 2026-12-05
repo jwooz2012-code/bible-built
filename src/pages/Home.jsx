@@ -50,6 +50,7 @@ import ChallengeCard from '@/components/challenge/ChallengeCard';
 import { useChallengeAttempts, summarizeAttempts } from '@/components/challenge/useChallengeAttempts';
 import { getChallengeForBook, isBookComplete } from '@/data/challenges';
 import CheeredPopup from '@/components/community/CheeredPopup';
+import ChristmasCountdown from '@/components/holiday/ChristmasCountdown';
 
 const WEEKLY_QUOTES = [
   "Faithfulness is built one chapter at a time.",
@@ -557,6 +558,8 @@ export default function Home() {
             )}
 
             <WeekView logs={allTimeLogs} tierColor={getTier(currentStreak).color} />
+
+            <ChristmasCountdown />
 
             {recentBooks.length > 0 && (
               <div className="mb-6">

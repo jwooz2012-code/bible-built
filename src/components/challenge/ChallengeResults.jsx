@@ -4,6 +4,7 @@ import confetti from 'canvas-confetti';
 import { Zap, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import MedalBadge from '@/components/challenge/MedalBadge';
+import { festiveConfetti, useHolidayDecor } from '@/components/holiday/holidaySeason';
 import { MEDALS, medalFor, minScoreFor, medalRank } from '@/data/challenges';
 
 export default function ChallengeResults({ challenge, questions, answers, previousBest, save, onRetake, onDone, onRetrySave }) {
@@ -14,17 +15,18 @@ export default function ChallengeResults({ challenge, questions, answers, previo
   const missed = questions.filter((_, i) => !answers[i]);
   const bestMedalId = previousBest ? medalFor(previousBest.score, previousBest.total)?.id : null;
   // Only point to a medal the reader hasn't already earned.
+  const { showDecor } = useHolidayDecor();
   const nextMedal = [...MEDALS].reverse().find((m) => minScoreFor(m, total) > score && medalRank(m.id) > medalRank(bestMedalId));
 
   useEffect(() => {
     if (medal?.id !== 'gold') return;
     const end = Date.now() + 900;
     const burst = () => {
-      confetti({ particleCount: 40, spread: 70, startVelocity: 38, origin: { y: 0.35 }, colors: ['#FDE047', '#EAB308', '#22C55E', '#FFFFFF'] });
+      confetti(festiveConfetti({ particleCount: 40, spread: 70, startVelocity: 38, origin: { y: 0.35 }, colors: ['#FDE047', '#EAB308', '#22C55E', '#FFFFFF'] }, showDecor));
       if (Date.now() < end) setTimeout(burst, 250);
     };
     burst();
-  }, [medal?.id]);
+  }, [medal?.id, showDecor]);
 
   const headline = medal?.id === 'gold' ? 'Perfect score!' : medal ? `${medal.label} medal!` : 'Keep studying';
 

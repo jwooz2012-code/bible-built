@@ -10,7 +10,8 @@ import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
 import PageHeader from '@/components/shared/PageHeader';
 import { useTheme } from '@/components/ThemeProvider';
-import { LogOut, Mail, Palette, Monitor, Sun, Moon, Zap, User, Pencil, Trash2, Compass } from 'lucide-react';
+import { LogOut, Mail, Palette, Monitor, Sun, Moon, Zap, User, Pencil, Trash2, Compass, Sparkles } from 'lucide-react';
+import { useHolidayDecor, setHolidayDecorEnabled } from '@/components/holiday/holidaySeason';
 import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
 
@@ -25,6 +26,7 @@ export default function Settings() {
   const [isRestarting, setIsRestarting] = useState(false);
   const navigate = useNavigate();
   const { theme, setTheme, energyMode, setEnergyMode, energyPalette, setEnergyPalette } = useTheme();
+  const holidayDecor = useHolidayDecor();
 
   // Sync displayName input when user loads
   useEffect(() => {
@@ -257,6 +259,29 @@ export default function Settings() {
                     />
                   </div>
                 </div>
+
+                {holidayDecor.inSeason && (
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-primary/10">
+                        <Sparkles className="w-5 h-5 text-primary" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-foreground">Holiday Decorations</p>
+                        <p className="text-[13px] text-muted-foreground">Christmas lights and countdown</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[13px] text-muted-foreground">{holidayDecor.enabled ? 'On' : 'Off'}</span>
+                      <Switch
+                        checked={holidayDecor.enabled}
+                        onCheckedChange={setHolidayDecorEnabled}
+                        aria-label="Holiday decorations"
+                        className="data-[state=checked]:bg-primary data-[state=unchecked]:bg-border"
+                      />
+                    </div>
+                  </div>
+                )}
 
 
               </div>

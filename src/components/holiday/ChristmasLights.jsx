@@ -25,10 +25,11 @@ export default function ChristmasLights() {
               <svg viewBox="0 0 44 10" className="absolute inset-x-0 top-[3px] w-full h-[10px] text-foreground/35" preserveAspectRatio="none">
                 <path d="M0 1 Q22 9 44 1" fill="none" stroke="currentColor" strokeWidth="1" />
               </svg>
-              <span className="absolute left-1/2 -translate-x-1/2 top-[7px] w-[3px] h-[3px] rounded-[1px] bg-foreground/45" />
+              <span className="absolute left-1/2 -translate-x-1/2 top-[7px] w-[3px] h-[3px] bg-foreground/45" style={{ borderRadius: 1 }} />
               <span
-                className="bb-bulb absolute left-1/2 -translate-x-1/2 top-[9px] w-[6px] h-[9px] rounded-full"
+                className="bb-bulb absolute left-1/2 -translate-x-1/2 top-[9px] w-[6px] h-[9px]"
                 style={{
+                  borderRadius: '50%',
                   backgroundColor: color,
                   boxShadow: `0 0 6px 1px ${color}`,
                   animationDelay: `${(i * 0.37) % 2.4}s`,

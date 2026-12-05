@@ -5,6 +5,7 @@ import { ThemeProvider } from '@/components/ThemeProvider';
 import { Toaster } from 'sonner';
 import { motion } from 'framer-motion';
 import CelebrationRenderer from '@/components/celebration/CelebrationRenderer';
+import ChristmasLights from '@/components/holiday/ChristmasLights';
 import { useAuth } from '@/lib/AuthContext';
 import { useNotifications } from '@/components/notifications/useNotifications';
 
@@ -55,6 +56,7 @@ export default function Layout({ children }) {
           paddingRight: 'var(--sar)',
         }}
       >
+        <ChristmasLights />
         <div className="max-w-lg mx-auto flex justify-around items-center h-20 px-2">
           {navItems.map((item) => {
             const isActive =
