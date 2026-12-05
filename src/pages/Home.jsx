@@ -631,7 +631,7 @@ export default function Home() {
         )}
 
         {!selectedBook ? (
-          <div className="grid grid-cols-3 gap-2 mb-6">
+          <div className="grid grid-cols-2 gap-2 mb-6">
             {filteredBooks.map((book) => {
               const stats = getBookStats(book);
               return (
