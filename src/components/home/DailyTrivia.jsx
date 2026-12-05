@@ -6,6 +6,7 @@ import { triggerHaptic } from '@/components/utils/haptics';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
 import { BIBLE_BOOKS } from '@/components/bible/bibleData';
 import { CHALLENGES, isBookComplete } from '@/data/challenges';
+import { rememberTriviaSeen } from './triviaSeen';
 
 // One Bible question a day on Home, drawn from the KJV-checked challenge questions.
 // Everyone gets the same question on the same day; the answer is remembered for the day.
@@ -13,6 +14,21 @@ import { CHALLENGES, isBookComplete } from '@/data/challenges';
 // so challenges still unlock the way they always have.
 
 const STORAGE_PREFIX = 'bb_trivia_';
+const ANSWER_KEY = /^bb_trivia_\d{4}-\d{2}-\d{2}$/;
+
+// Saves today's answer (clearing earlier days', which are never shown again) and notes the
+// question as seen, so that book's challenge saves it for last.
+function rememberAnswer(dateKey, questionId, index) {
+  try {
+    Object.keys(localStorage)
+      .filter((key) => ANSWER_KEY.test(key) && key !== STORAGE_PREFIX + dateKey)
+      .forEach((key) => localStorage.removeItem(key));
+    localStorage.setItem(STORAGE_PREFIX + dateKey, String(index));
+  } catch {
+    // Private mode etc.: the answer still shows for this visit.
+  }
+  rememberTriviaSeen(questionId);
+}
 
 const POOL = CHALLENGES.flatMap((c) =>
   c.questions
@@ -85,11 +101,7 @@ export default function DailyTrivia({ logs = [] }) {
     if (answered) return;
     triggerHaptic();
     setPicked(index);
-    try {
-      localStorage.setItem(STORAGE_PREFIX + dateKey, String(index));
-    } catch {
-      // Private mode etc.: the answer still shows for this visit.
-    }
+    rememberAnswer(dateKey, question.id, index);
   };
 
   return (
