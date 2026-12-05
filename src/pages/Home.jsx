@@ -52,6 +52,8 @@ import { getChallengeForBook, isBookComplete } from '@/data/challenges';
 import CheeredPopup from '@/components/community/CheeredPopup';
 import ChristmasCountdown from '@/components/holiday/ChristmasCountdown';
 import HomeSnow from '@/components/holiday/HomeSnow';
+import HomeGreeting from '@/components/home/HomeGreeting';
+import DailyTrivia from '@/components/home/DailyTrivia';
 import { useHolidayDecor, isChristmasChapter, bookHasChristmasChapters } from '@/components/holiday/holidaySeason';
 import RecapEntryCard from '@/components/recap/RecapEntryCard';
 import { recapYearFor, showRecapOnHome, recapAnnouncementId } from '@/components/recap/recapData';
@@ -81,7 +83,6 @@ export default function Home() {
   const [selectedTestamentFilter, setSelectedTestamentFilter] = useState('OT');
   const [planOpen, setPlanOpen] = useState(false);
   const [planPreviewOpen, setPlanPreviewOpen] = useState(false);
-  const [showWelcome, setShowWelcome] = useState(false);
   const [promptDismissed, setPromptDismissed] = useState(false);
   const [isReadModeActive, setIsReadModeActive] = useState(false);
   const [showMarkAllConfirm, setShowMarkAllConfirm] = useState(false);
@@ -189,14 +190,6 @@ export default function Home() {
     markNewPlansSeen();
     navigate(createPageUrl('CustomPlanBuilder'), { state: { activeTab: 'themes' } });
   };
-
-  useEffect(() => {
-    const countKey = 'bb_app_open_count';
-    const currentCount = parseInt(localStorage.getItem(countKey) || '0', 10);
-    const newCount = currentCount + 1;
-    localStorage.setItem(countKey, String(newCount));
-    setShowWelcome(newCount <= 5);
-  }, []);
 
   useEffect(() => {
     if (import.meta.env.DEV) runValidation();
@@ -511,11 +504,7 @@ export default function Home() {
       <div className="max-w-6xl mx-auto px-5 pb-8">
         {!selectedBook && (
           <>
-            {showWelcome && (
-              <p className="text-sm text-muted-foreground/70 text-center mb-6">
-                Track what matters.
-              </p>
-            )}
+            <HomeGreeting user={user} readToday={todayLogs.length > 0} currentStreak={currentStreak} />
 
             <AnimatePresence>
               {showRecapCard && (
@@ -580,6 +569,8 @@ export default function Home() {
             <WeekView logs={allTimeLogs} tierColor={getTier(currentStreak).color} />
 
             <ChristmasCountdown />
+
+            <DailyTrivia logs={allTimeLogs} />
 
             {recentBooks.length > 0 && (
               <div className="mb-6">

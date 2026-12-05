@@ -1,0 +1,163 @@
+import React, { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Lightbulb, Check, X, ChevronRight } from 'lucide-react';
+import { triggerHaptic } from '@/components/utils/haptics';
+import { getDateKey } from '@/components/bible/utils/dateUtils';
+import { BIBLE_BOOKS } from '@/components/bible/bibleData';
+import { CHALLENGES, isBookComplete } from '@/data/challenges';
+
+// One Bible question a day on Home, drawn from the KJV-checked challenge questions.
+// Everyone gets the same question on the same day; the answer is remembered for the day.
+// The link to a book's full challenge only shows once the reader has finished that book,
+// so challenges still unlock the way they always have.
+
+const STORAGE_PREFIX = 'bb_trivia_';
+
+const POOL = CHALLENGES.flatMap((c) =>
+  c.questions
+    .filter((q) => q.type !== 'order' && Array.isArray(q.choices))
+    .map((q) => ({ ...q, challenge: c })),
+);
+
+function hashString(text) {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+// Small seeded random generator, so the day's choice order is the same on every visit.
+function seededRandom(seed) {
+  let s = seed || 1;
+  return () => {
+    s = Math.imul(s ^ (s >>> 15), 1 | s);
+    s ^= s + Math.imul(s ^ (s >>> 7), 61 | s);
+    return ((s ^ (s >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function triviaFor(dateKey) {
+  if (!POOL.length) return null;
+  const seed = hashString(`trivia-${dateKey}`);
+  const question = POOL[seed % POOL.length];
+  const rand = seededRandom(seed);
+  const order = question.choices.map((text, index) => ({ text, index }));
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return { question, order };
+}
+
+function refLabel(question) {
+  const { chapter, verse, to } = question.ref || {};
+  const book = question.challenge.book;
+  if (!chapter) return book;
+  return `${book} ${chapter}:${verse}${to ? `-${to}` : ''}`;
+}
+
+function loadAnswer(dateKey) {
+  try {
+    const raw = localStorage.getItem(STORAGE_PREFIX + dateKey);
+    return raw === null ? null : Number(raw);
+  } catch {
+    return null;
+  }
+}
+
+export default function DailyTrivia({ logs = [] }) {
+  const navigate = useNavigate();
+  const dateKey = getDateKey();
+  const trivia = useMemo(() => triviaFor(dateKey), [dateKey]);
+  const [picked, setPicked] = useState(() => loadAnswer(dateKey));
+  if (!trivia) return null;
+
+  const { question, order } = trivia;
+  const answered = picked !== null;
+  const correct = answered && picked === question.answer;
+  const challenge = question.challenge;
+  const bookDone = isBookComplete(logs, challenge, BIBLE_BOOKS[challenge.bookIndex].chapters).complete;
+
+  const choose = (index) => {
+    if (answered) return;
+    triggerHaptic();
+    setPicked(index);
+    try {
+      localStorage.setItem(STORAGE_PREFIX + dateKey, String(index));
+    } catch {
+      // Private mode etc.: the answer still shows for this visit.
+    }
+  };
+
+  return (
+    <div className="mb-5 bg-card border border-border rounded-2xl p-4" data-daily-trivia>
+      <div className="flex items-center gap-2 mb-2">
+        <Lightbulb className="w-4 h-4 text-amber-500" />
+        <span className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Daily Bible trivia</span>
+        <span className="ml-auto text-[11px] text-muted-foreground">{question.kind}</span>
+      </div>
+      <p className="text-[15px] font-medium text-foreground leading-snug">{question.prompt}</p>
+
+      <div className="grid grid-cols-2 gap-2 mt-3">
+        {order.map(({ text, index }) => {
+          const isAnswer = index === question.answer;
+          const isPicked = index === picked;
+          let state = 'idle';
+          if (answered && isAnswer) state = 'right';
+          else if (answered && isPicked) state = 'wrong';
+          return (
+            <button
+              key={index}
+              type="button"
+              onClick={() => choose(index)}
+              disabled={answered}
+              data-choice-state={state}
+              style={
+                state === 'right'
+                  ? { borderColor: '#10B981', background: 'rgba(16,185,129,0.14)' }
+                  : state === 'wrong'
+                    ? { borderColor: '#EF4444', background: 'rgba(239,68,68,0.12)' }
+                    : undefined
+              }
+              className={`min-h-[44px] px-3 py-2 rounded-xl border text-sm font-medium text-left flex items-center gap-2 transition-colors ${
+                state !== 'idle'
+                  ? 'text-foreground'
+                  : answered
+                      ? 'border-border text-muted-foreground'
+                      : 'border-border text-foreground hover:bg-muted active:bg-muted'
+              }`}
+            >
+              <span className="flex-1">{text}</span>
+              {state === 'right' && <Check className="w-4 h-4 text-emerald-500 shrink-0" />}
+              {state === 'wrong' && <X className="w-4 h-4 text-red-500 shrink-0" />}
+            </button>
+          );
+        })}
+      </div>
+
+      <AnimatePresence>
+        {answered && (
+          <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="mt-3">
+            <p className="text-sm font-semibold text-foreground">
+              {correct ? 'Correct! 🎉' : 'Not quite.'}
+            </p>
+            {question.explain && <p className="text-[13px] text-muted-foreground mt-1 leading-snug">{question.explain}</p>}
+            <p className="text-xs text-muted-foreground mt-1.5">{refLabel(question)} · A new question tomorrow</p>
+            {bookDone && (
+              <button
+                type="button"
+                onClick={() => navigate(`/challenge?id=${challenge.id}`, { state: { returnTo: '/home' } })}
+                className="mt-3 text-sm font-semibold text-primary flex items-center gap-1"
+              >
+                Take the {challenge.book} Challenge <ChevronRight className="w-4 h-4" />
+              </button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

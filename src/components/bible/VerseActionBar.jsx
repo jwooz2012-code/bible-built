@@ -1,10 +1,10 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { X, StickyNote, Copy, Eraser } from 'lucide-react';
+import { X, StickyNote, Copy, Eraser, Share2 } from 'lucide-react';
 import { HIGHLIGHT_COLORS } from '@/components/bible/hooks/useVerseMarks';
 
 // Bottom bar shown in the reader while verses are selected.
-export default function VerseActionBar({ refLabel, activeColor, canClear, onColor, onClear, onNote, onCopy, onClose }) {
+export default function VerseActionBar({ refLabel, activeColor, canClear, onColor, onClear, onNote, onCopy, onShare, onClose }) {
   return (
     <motion.div
       initial={{ y: 40, opacity: 0 }}
@@ -66,6 +66,15 @@ export default function VerseActionBar({ refLabel, activeColor, canClear, onColo
             <Copy className="w-4 h-4" />
             Copy
           </button>
+          {onShare && (
+            <button
+              onClick={onShare}
+              className="flex-1 flex items-center justify-center gap-2 h-10 rounded-xl bg-muted text-foreground text-sm font-semibold active:scale-[0.98] transition-transform"
+            >
+              <Share2 className="w-4 h-4" />
+              Share
+            </button>
+          )}
         </div>
       </div>
     </motion.div>
