@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
@@ -6,6 +7,13 @@ import { getDateKey } from '@/components/bible/utils/dateUtils';
 // than a minute refreshes quietly in the background while the remembered copy shows.
 const FRESH_MS = 60 * 1000;
 const KEEP_MS = 15 * 60 * 1000;
+
+// A copy of each recently opened group is also saved on the device, so reopening it shows
+// straight away (even after the app was closed) while fresh data loads. Only members' copies
+// are kept, only for the day they were saved (so "read today" and streaks are never stale),
+// and only for the last few groups opened.
+const MAX_SAVED_GROUPS = 4;
+const MAX_SAVED_BYTES = 300 * 1024;
 
 export const groupDataKey = (groupId) => ['groupData', groupId];
 export const myGroupsKey = (userId) => ['myGroups', userId];
@@ -25,21 +33,73 @@ async function fetchGroupData(groupId) {
   return res.data ?? {};
 }
 
+const savedKey = (userId, groupId) => `bb.groupData.${userId}.${groupId}`;
+const savedListKey = (userId) => `bb.groupData.${userId}`;
+
+function readSaved(userId, groupId) {
+  if (!userId || !groupId) return undefined;
+  try {
+    const saved = JSON.parse(localStorage.getItem(savedKey(userId, groupId)) || 'null');
+    const { today, weekStart } = readerDates();
+    if (!saved?.data?.group || saved.today !== today || saved.weekStart !== weekStart) return undefined;
+    return { ...saved.data, saved: true };
+  } catch {
+    return undefined;
+  }
+}
+
+function forget(userId, groupId) {
+  try {
+    localStorage.removeItem(savedKey(userId, groupId));
+    const list = JSON.parse(localStorage.getItem(savedListKey(userId)) || '[]').filter((id) => id !== groupId);
+    localStorage.setItem(savedListKey(userId), JSON.stringify(list));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+function save(userId, groupId, data) {
+  // Only the compact summary is worth keeping; a non-member's view isn't kept at all.
+  if (data?.preview) { forget(userId, groupId); return; }
+  if (!isSummary(data)) return;
+  try {
+    const text = JSON.stringify({ ...readerDates(), data });
+    if (text.length > MAX_SAVED_BYTES) { forget(userId, groupId); return; }
+    const list = [groupId, ...JSON.parse(localStorage.getItem(savedListKey(userId)) || '[]').filter((id) => id !== groupId)];
+    list.slice(MAX_SAVED_GROUPS).forEach((id) => localStorage.removeItem(savedKey(userId, id)));
+    localStorage.setItem(savedKey(userId, groupId), text);
+    localStorage.setItem(savedListKey(userId), JSON.stringify(list.slice(0, MAX_SAVED_GROUPS)));
+  } catch {
+    /* storage full or unavailable: the group just loads as usual next time */
+  }
+}
+
 /** True when the reply has per-member stats and only recent reading (see getGroupData). */
 export const isSummary = (data) => data?.format === 'summary-1';
 
 /**
  * Everything the group page shows: { group, members, logs } and, from newer servers,
- * `milestones` plus `members[].stats` ({ streak, weekChapters, readToday }).
+ * `milestones` plus `members[].stats` ({ streak, weekChapters, readToday }). Someone outside
+ * the group gets `preview: true` with names and pictures only. `saved: true` marks the
+ * device's copy, shown while fresh data loads.
  */
-export function useGroupData(groupId) {
-  return useQuery({
+export function useGroupData(groupId, userId) {
+  const query = useQuery({
     queryKey: groupDataKey(groupId),
     queryFn: () => fetchGroupData(groupId),
     enabled: !!groupId,
     staleTime: FRESH_MS,
     gcTime: KEEP_MS,
+    placeholderData: () => readSaved(userId, groupId),
   });
+
+  // Keep the device's copy up to date (including edits like a new group name).
+  useEffect(() => {
+    if (!userId || !groupId || !query.data || query.isPlaceholderData) return;
+    save(userId, groupId, query.data);
+  }, [userId, groupId, query.data, query.isPlaceholderData]);
+
+  return query;
 }
 
 /** Starts loading a group before it's opened (e.g. as a finger touches it). Skips groups loaded in the last minute. */

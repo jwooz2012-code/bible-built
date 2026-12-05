@@ -153,7 +153,7 @@ export default function GroupDetail() {
 
   const queryClient = useQueryClient();
   // Remembered between visits: a group opened in the last few minutes shows instantly and refreshes quietly.
-  const { data: groupData, isLoading: loading, isError: loadFailed, refetch } = useGroupData(groupId);
+  const { data: groupData, isLoading: loading, isError: loadFailed, refetch } = useGroupData(groupId, user?.id);
   const group = groupData?.group ?? null;
   const members = useMemo(() => groupData?.members ?? [], [groupData]);
   const allLogs = useMemo(() => groupData?.logs ?? [], [groupData]);
