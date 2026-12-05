@@ -145,35 +145,203 @@ const feedLog = (l: any) => ({
   testament: l.testament, created_date: l.created_date, timestamp: l.timestamp,
 });
 
-/**
- * From each person's history (newest first, at most `historyCap` rows): recent reading for
- * the feed, milestones from the feed window, and per-person streak, chapters this week and
- * read-today. `graceMonths` lists the months that get grace days, as the page always did.
- */
-export function summarizeReading(listsById: Record<string, any[]>, opts: { today: string; weekStart: string; now: number; historyCap: number; graceMonths: Set<string> }) {
-  const { today, weekStart, now, historyCap, graceMonths } = opts;
-  const since = now - FEED_WINDOW_DAYS * DAY_MS;
-  const recentFrom = addDaysToDateKey(today, -FEED_WINDOW_DAYS);
-  const grace: Record<string, number> = {};
-  graceMonths.forEach((m) => { grace[m] = GRACE_DAYS_PER_MONTH; });
-
-  const recentLogs: any[] = [];
+// What the page shows for one person, from their reading (newest first). `truncated` says
+// older reading exists that isn't in `logs` (as with the old 2,000-entry cap), so milestones
+// are worked out conservatively. `bookLogs`, when given, is the person's complete reading
+// of the books they read recently, used for "finished a book".
+export function summarizeOne(userId: string, logs: any[], o: { today: string; weekStart: string; since: number; recentFrom: string; grace: Record<string, number>; truncated: boolean; bookLogs?: any[] | null }) {
+  const recent = logs.filter((l) => logTime(l) >= o.since || (l.dateKey ?? '') >= o.recentFrom).map(feedLog);
   const milestones: any[] = [];
-  const stats: Record<string, { streak: number; weekChapters: number; readToday: boolean }> = {};
-  for (const [userId, list] of Object.entries(listsById)) {
-    const logs = list ?? [];
-    const truncated = logs.length >= historyCap;
-    logs.forEach((l) => { if (logTime(l) >= since || (l.dateKey ?? '') >= recentFrom) recentLogs.push(feedLog(l)); });
-    bookCompletions(logs, truncated).filter((e) => e.time >= since).forEach((e) => milestones.push({ kind: 'book', userId, ...e }));
-    streakMilestones(logs, truncated).filter((e) => e.time >= since).forEach((e) => milestones.push({ kind: 'streak', userId, ...e }));
-    const dates = [...new Set(logs.map((l) => l.dateKey).filter(Boolean))].sort().reverse() as string[];
-    stats[userId] = {
-      streak: streakWithGrace(dates, today, grace),
-      weekChapters: logs.filter((l) => l.dateKey >= weekStart && l.dateKey <= today).length,
-      readToday: logs.some((l) => l.dateKey === today),
-    };
+  const books = o.bookLogs ? bookCompletions(o.bookLogs, false) : bookCompletions(logs, o.truncated);
+  books.filter((e) => e.time >= o.since).forEach((e) => milestones.push({ kind: 'book', userId, ...e }));
+  streakMilestones(logs, o.truncated).filter((e) => e.time >= o.since).forEach((e) => milestones.push({ kind: 'streak', userId, ...e }));
+  const dates = [...new Set(logs.map((l) => l.dateKey).filter(Boolean))].sort().reverse() as string[];
+  const stats = {
+    streak: streakWithGrace(dates, o.today, o.grace),
+    weekChapters: logs.filter((l) => l.dateKey >= o.weekStart && l.dateKey <= o.today).length,
+    readToday: logs.some((l) => l.dateKey === o.today),
+  };
+  return { recent, milestones, stats };
+}
+
+// ── Reading history with as few, small lookups as possible ───────────────────────────
+// Reading every member's last 2,000 entries one by one made each group open read tens of
+// thousands of entries, and busy moments tipped Base44 into refusing requests. Instead:
+//  1. One lookup brings the newest 5,000 entries for up to 50 people at once. Everything
+//     created after the oldest of those is complete, which for most groups is months.
+//  2. Someone is looked up on their own (2,000 entries, as before) only when what they're
+//     shown could depend on older reading: a streak, or a streak milestone in the feed,
+//     that runs back to where the shared lookup stops.
+//  3. "Finished a book" comes from a lookup of just the books people read in the last two
+//     weeks (their whole history of those books), for everyone read from the shared lookup
+//     and anyone with more than 2,000 entries. So a milestone shows the same in every group,
+//     and finishing a book is no longer missed for people with a long history.
+// If Base44 doesn't answer these lookups reliably, people are read one by one as before.
+
+const BATCH_LIMIT = 5000;
+const DEEP_PARALLEL = 4;
+const createdTime = (row: any) => new Date(row?.created_date ?? 0).getTime();
+const utcDateKey = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+type Known = { rows: any[]; cutoff: number | null }; // newest first; complete after `cutoff` (null: whole history)
+
+export async function readTogether(db: any, ids: string[]): Promise<Map<string, Known> | null> {
+  const out = new Map<string, Known>();
+  for (const part of chunk(ids, IN_CHUNK)) {
+    let rows: any[];
+    try {
+      rows = await readWithRetry<any[]>(() => db.ReadingLog.filter({ userId: { $in: part } }, '-created_date', BATCH_LIMIT));
+    } catch (err) {
+      if (statusOf(err) === 429) throw err; // Base44 is busy: don't pile on with the slower way
+      return null;
+    }
+    // An empty answer can't tell "nobody has read yet" from "$in ignored", so that falls back too.
+    if (!Array.isArray(rows) || rows.length === 0 || !rows.every((r: any) => part.includes(r?.userId))) return null;
+    const cutoff = rows.length >= BATCH_LIMIT ? Math.min(...rows.map(createdTime)) : null;
+    const sorted = [...rows].sort((a, b) => createdTime(b) - createdTime(a));
+    for (const id of part) out.set(id, { rows: sorted.filter((r) => r.userId === id && (cutoff === null || createdTime(r) > cutoff)), cutoff });
   }
-  return { recentLogs, milestones, stats };
+  return out;
+}
+
+// Grace in every month from `from` to `to`: the most a streak could possibly stretch.
+function graceEveryMonth(from: string, to: string) {
+  const out: Record<string, number> = {};
+  for (let d = from.substring(0, 7) + '-01'; d <= to; d = addDaysToDateKey(d, 32).substring(0, 7) + '-01') out[d.substring(0, 7)] = GRACE_DAYS_PER_MONTH;
+  return out;
+}
+
+// True when a streak milestone the feed could show sits on a run of days reaching back to `cutDay`.
+function runReachesBack(rows: any[], cutDay: string, since: number) {
+  const lastTime = new Map<string, number>();
+  rows.forEach((l) => { if (isDateKey(l.dateKey)) lastTime.set(l.dateKey, Math.max(lastTime.get(l.dateKey) ?? -Infinity, logTime(l))); });
+  const days = [...lastTime.keys()].sort();
+  let start = days[0];
+  for (let i = 0; i < days.length; i++) {
+    if (i > 0 && addDaysToDateKey(days[i - 1], 1) !== days[i]) start = days[i];
+    if ((lastTime.get(days[i]) as number) >= since && addDaysToDateKey(start, -1) <= cutDay) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether reading older than `known.cutoff` could change what's shown for this person: the
+ * feed window, a streak milestone, or (with `streakGrace`) their streak. Older entries are
+ * dated no later than the day after the cutoff (allowing for time zones).
+ */
+export function needsOlder(known: Known, o: { today: string; since: number; recentFrom: string; feed: boolean; streakGrace: Record<string, number> | null }) {
+  if (known.cutoff === null) return false;
+  const cutDay = addDaysToDateKey(utcDateKey(known.cutoff), 1);
+  if (o.feed && (known.cutoff >= o.since || cutDay >= o.recentFrom || runReachesBack(known.rows, cutDay, o.since))) return true;
+  if (o.streakGrace) {
+    const dates = [...new Set(known.rows.map((l) => l.dateKey).filter(isDateKey))].sort().reverse() as string[];
+    const streak = streakWithGrace(dates, o.today, o.streakGrace);
+    // If every day from the cutoff back past the oldest known day had been read, and every
+    // month had grace, would it be longer? (Older entries can be dated any day up to cutDay.)
+    const oldest = dates.length && dates[dates.length - 1] < cutDay ? dates[dates.length - 1] : cutDay;
+    const from = addDaysToDateKey(oldest, -3);
+    const older: string[] = [];
+    for (let d = from; d <= cutDay; d = addDaysToDateKey(d, 1)) older.push(d);
+    const filled = [...new Set([...dates, ...older])].sort().reverse();
+    if (streakWithGrace(filled, o.today, graceEveryMonth(from, o.today)) !== streak) return true;
+  }
+  return false;
+}
+
+// Each person's complete reading of the given books. First one lookup per 50 people; if that's
+// too big (it fetches every listed book for every listed person), one lookup per book, for just
+// the people who read it lately. People whose reading can't be fetched this way are listed in
+// `failed`, so the caller reads them another way.
+export async function readBooks(db: any, booksById: Map<string, Set<string>>): Promise<{ rows: Map<string, any[]>; failed: Set<string> }> {
+  const rows = new Map<string, any[]>();
+  const failed = new Set<string>();
+  const keep = (id: string, list: any[]) => rows.set(id, [...(rows.get(id) ?? []), ...list.filter((r) => r.userId === id && booksById.get(id)!.has(r.book))]);
+  const lookup = async (q: any, ok: (r: any) => boolean) => {
+    try {
+      const got = await readWithRetry<any[]>(() => db.ReadingLog.filter(q, '-created_date', BATCH_LIMIT));
+      // An empty answer can't tell "never read" from "$in ignored": every listed person read these books lately.
+      return Array.isArray(got) && got.length > 0 && got.length < BATCH_LIMIT && got.every(ok) ? got : null;
+    } catch (err) {
+      if (statusOf(err) === 429) throw err; // Base44 is busy: don't pile on
+      return null;
+    }
+  };
+  for (const part of chunk([...booksById.keys()], IN_CHUNK)) {
+    const books = [...new Set(part.flatMap((id) => [...booksById.get(id)!]))];
+    const together = await lookup({ userId: { $in: part }, book: { $in: books } }, (r) => part.includes(r?.userId) && books.includes(r?.book));
+    if (together) { part.forEach((id) => keep(id, together)); continue; }
+    await runLimited(books.map((book) => async () => {
+      const readers = part.filter((id) => booksById.get(id)!.has(book));
+      const got = await lookup({ userId: { $in: readers }, book }, (r) => readers.includes(r?.userId) && r?.book === book);
+      if (got) readers.forEach((id) => keep(id, got));
+      else readers.forEach((id) => failed.add(id));
+    }), DEEP_PARALLEL);
+  }
+  failed.forEach((id) => rows.delete(id));
+  // Newest first, in a fixed order whichever lookups answered first, so replies are always the same.
+  for (const list of rows.values()) list.sort((a, b) => createdTime(b) - createdTime(a) || String(b.id).localeCompare(String(a.id)));
+  return { rows, failed };
+}
+
+export type Settled = { logs: any[]; truncated: boolean; bookLogs: any[] | null };
+
+/**
+ * Reading for each person: either exactly what the old per-person lookup returned (their
+ * newest `cap` entries), or their reading since the shared cutoff when that provably shows
+ * the same. `streakGraceOf` gives the grace used for someone's streak (null: no streak shown).
+ */
+export async function settleReading(db: any, ids: string[], cap: number, o: {
+  today: string; since: number; recentFrom: string;
+  streakGraceOf: (id: string, known: Map<string, Known>) => Record<string, number> | null;
+}): Promise<Map<string, Settled>> {
+  const result = new Map<string, Settled>();
+  const readOne = async (id: string) => {
+    const logs = (await readWithRetry<any[]>(() => db.ReadingLog.filter({ userId: id }, '-created_date', cap))) ?? [];
+    result.set(id, { logs, truncated: logs.length >= cap, bookLogs: null });
+  };
+
+  const known = ids.length ? await readTogether(db, ids) : new Map<string, Known>();
+  const deep: string[] = [];
+  const partial: string[] = [];
+  if (!known) {
+    // Base44 didn't answer the shared lookup reliably: one lookup per person, as before.
+    await runLimited(ids.map((id) => () => readOne(id)), PARALLEL);
+  } else {
+    for (const id of ids) {
+      const k = known.get(id)!;
+      if (k.cutoff === null || k.rows.length >= cap) {
+        const logs = k.rows.slice(0, cap);
+        result.set(id, { logs, truncated: logs.length >= cap, bookLogs: null });
+      } else if (needsOlder(k, { ...o, feed: true, streakGrace: o.streakGraceOf(id, known) })) deep.push(id);
+      else partial.push(id);
+    }
+    await runLimited(deep.map((id) => () => readOne(id)), DEEP_PARALLEL);
+  }
+
+  // "Finished a book" counts every full read-through, so it needs each person's whole history of
+  // the books they read lately: for those read from the shared lookup, and for anyone whose
+  // reading was cut off at `cap` (else a milestone could show for them in one group and not another).
+  const recentBooks = (logs: any[]) => new Set<string>(logs.filter((l) => logTime(l) >= o.since && CHAPTERS_BY_BOOK[l.book]).map((l) => l.book));
+  const booksById = new Map<string, Set<string>>();
+  for (const id of partial) {
+    const books = recentBooks(known!.get(id)!.rows);
+    if (books.size) booksById.set(id, books);
+    else result.set(id, { logs: known!.get(id)!.rows, truncated: false, bookLogs: [] });
+  }
+  for (const [id, r] of result) {
+    const books = r.truncated ? recentBooks(r.logs) : new Set<string>();
+    if (books.size) booksById.set(id, books);
+  }
+  const books = booksById.size ? await readBooks(db, booksById) : { rows: new Map<string, any[]>(), failed: new Set<string>() };
+  const unread: string[] = [];
+  for (const id of booksById.keys()) {
+    const r = result.get(id);
+    if (r) { if (!books.failed.has(id)) r.bookLogs = books.rows.get(id) ?? []; } // else: as before, from their newest `cap`
+    else if (books.failed.has(id)) unread.push(id);
+    else result.set(id, { logs: known!.get(id)!.rows, truncated: false, bookLogs: books.rows.get(id) ?? [] });
+  }
+  await runLimited(unread.map((id) => () => readOne(id)), DEEP_PARALLEL);
+  return result;
 }
 
 const chunk = <T,>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
@@ -263,20 +431,16 @@ export async function handleGetGroupData(base44: any, user: any, body: any) {
   }
   if (memberIds.length === 0) return { status: 200, body: { group: noEmail(group), members: [], logs: [], graceDays: [] } };
 
-  // Profiles and wallets in one lookup each; reading history per member (each is capped).
-  const [userRows, walletRows, logLists] = await Promise.all([
+  // Profiles and wallets in one lookup each.
+  const [userRows, walletRows] = await Promise.all([
     rowsWhereIn(db, 'User', 'id', memberIds),
     rowsWhereIn(db, 'UserWallet', 'userId', memberIds),
-    runLimited(memberIds.map((id) => () => readWithRetry(() => db.ReadingLog.filter({ userId: id }, '-created_date', LOGS_PER_MEMBER))), PARALLEL),
   ]);
   const walletsByUser = new Map<string, any[]>();
   (walletRows ?? []).forEach((w: any) => walletsByUser.set(w.userId, [...(walletsByUser.get(w.userId) ?? []), w]));
 
   const members: any[] = [];
-  const logs: any[] = [];
-  memberIds.forEach((id, i) => {
-    const memberLogs = (logLists[i] as any[]) ?? [];
-    logs.push(...memberLogs.map(noEmail));
+  memberIds.forEach((id) => {
     const u = (userRows ?? []).find((row: any) => row.id === id);
     if (!u) return; // account no longer exists
     const best = (walletsByUser.get(id) ?? []).reduce((top: any, w: any) => (!top || xpOf(w) > xpOf(top) ? w : top), null);
@@ -294,18 +458,42 @@ export async function handleGetGroupData(base44: any, user: any, body: any) {
   });
 
   if (body?.summary) {
-    // Newer app versions: summaries instead of full histories (see summarizeReading).
+    // Newer app versions: each member's stats and the recent feed, read as lightly as possible.
     const today = isDateKey(body.today) ? body.today : new Date().toISOString().slice(0, 10);
     const weekStart = isDateKey(body.weekStart) ? body.weekStart : today;
-    const listsById: Record<string, any[]> = {};
-    memberIds.forEach((id, i) => { listsById[id] = (logLists[i] as any[]) ?? []; });
+    const now = Date.now();
+    const since = now - FEED_WINDOW_DAYS * DAY_MS;
+    const recentFrom = addDaysToDateKey(today, -FEED_WINDOW_DAYS);
     // Grace months: every month anyone in the group read, plus this month (as the page always did).
-    const graceMonths = new Set<string>([today.substring(0, 7)]);
-    logs.forEach((l: any) => { if (isDateKey(l?.dateKey)) graceMonths.add(l.dateKey.substring(0, 7)); });
-    const { recentLogs, milestones, stats } = summarizeReading(listsById, { today, weekStart, now: Date.now(), historyCap: LOGS_PER_MEMBER, graceMonths });
+    const graceFrom = (lists: Iterable<any[]>) => {
+      const months = new Set<string>([today.substring(0, 7)]);
+      for (const list of lists) list.forEach((l: any) => { if (isDateKey(l?.dateKey)) months.add(l.dateKey.substring(0, 7)); });
+      return Object.fromEntries([...months].map((m) => [m, GRACE_DAYS_PER_MONTH]));
+    };
+    let sharedGrace: Record<string, number> | null = null;
+    const settled = await settleReading(db, memberIds, LOGS_PER_MEMBER, {
+      today, since, recentFrom,
+      streakGraceOf: (_id, known) => (sharedGrace ??= graceFrom([...known.values()].map((k) => k.rows))),
+    });
+    const grace = graceFrom([...settled.values()].map((r) => r.logs));
+
+    const recentLogs: any[] = [];
+    const milestones: any[] = [];
+    const stats: Record<string, any> = {};
+    for (const id of memberIds) {
+      const r = settled.get(id) ?? { logs: [], truncated: false, bookLogs: null };
+      const one = summarizeOne(id, r.logs, { today, weekStart, since, recentFrom, grace, truncated: r.truncated, bookLogs: r.bookLogs });
+      recentLogs.push(...one.recent);
+      milestones.push(...one.milestones);
+      stats[id] = one.stats;
+    }
     const withStats = members.map((m) => ({ ...m, stats: stats[m.id] ?? { streak: 0, weekChapters: 0, readToday: false } }));
     return { status: 200, body: { format: 'summary-1', group: noEmail(group), members: withStats, logs: recentLogs, milestones } };
   }
+
+  // Older app versions work streaks out themselves, so they still get full histories.
+  const logLists = await runLimited(memberIds.map((id) => () => readWithRetry<any[]>(() => db.ReadingLog.filter({ userId: id }, '-created_date', LOGS_PER_MEMBER))), PARALLEL);
+  const logs = logLists.flatMap((list) => (list ?? []).map(noEmail));
 
   // graceDays stays in the reply for older app versions; the group page doesn't use it.
   return { status: 200, body: { group: noEmail(group), members, logs, graceDays: [] } };
@@ -322,7 +510,9 @@ Deno.serve(async (req) => {
     const { status, body: out } = await handleGetGroupData(base44, user, body);
     return Response.json(out, { status });
   } catch (err) {
-    console.error('[getGroupData] Error:', (err as Error)?.message);
+    console.error('[getGroupData] Error:', statusOf(err) ?? '', (err as Error)?.message);
+    // Base44 refused for being busy even after retries: say so, so the app can try again shortly.
+    if (statusOf(err) === 429) return Response.json({ error: 'Busy, try again', busy: true }, { status: 503, headers: { 'Retry-After': '2' } });
     return Response.json({ error: 'Could not load the group' }, { status: 500 });
   }
 });

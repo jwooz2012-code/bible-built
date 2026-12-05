@@ -163,13 +163,11 @@ export default function GroupDetail() {
   // Someone who isn't in the group only gets names and pictures (the server sends nothing else).
   const preview = !!groupData?.preview;
   const feedUsers = useMemo(() => Object.fromEntries(members.map((u) => [u.id, u])), [members]);
-  // Cheers for everyone in the group start loading straight away (the Groups list already knows
-  // who's in it), alongside the group data rather than after it.
-  const listedGroup = queryClient.getQueryData(myGroupsKey(user?.id))?.find((g) => g.id === groupId);
-  const cheerGroup = group ?? listedGroup;
+  // Cheers load once the group does (or straight away from the device's saved copy), rather
+  // than alongside it: two lookups at once on a busy moment made Base44 refuse the group itself.
   const cheerIds = useMemo(
-    () => (cheerGroup ? [...new Set([cheerGroup.ownerId, ...(cheerGroup.memberIds ?? [])])].filter(Boolean) : []),
-    [cheerGroup],
+    () => (group ? [...new Set([group.ownerId, ...(group.memberIds ?? [])])].filter(Boolean) : []),
+    [group],
   );
   useCheersFor(preview ? [] : cheerIds);
   const setGroup = (updated) => queryClient.setQueryData(groupDataKey(groupId), (d) => (d ? { ...d, group: updated } : d));
