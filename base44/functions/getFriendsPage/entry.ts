@@ -305,7 +305,7 @@ export async function handleGetFriendsPage(base44: any, user: any, body: any = {
   const logs: any[] = [];
   const readDays: Record<string, string[]> = {};
   readerIds.forEach((id, i) => {
-    const list = logLists[i] ?? [];
+    const list: any[] = (logLists[i] as any[]) ?? [];
     logs.push(...list.slice(0, FEED_LOGS_PER_PERSON).map(noEmail));
     if (friendSet.has(id)) readDays[id] = [...new Set<string>(list.map((l: any) => l.dateKey).filter(Boolean))];
   });
@@ -316,7 +316,7 @@ export async function handleGetFriendsPage(base44: any, user: any, body: any = {
     const today = body.today as string;
     // The feed is built from the same newest-500 entries per person as before.
     const feedLists: Record<string, any[]> = {};
-    readerIds.forEach((id, i) => { feedLists[id] = (logLists[i] ?? []).slice(0, FEED_LOGS_PER_PERSON); });
+    readerIds.forEach((id, i) => { feedLists[id] = ((logLists[i] as any[]) ?? []).slice(0, FEED_LOGS_PER_PERSON); });
     const { recentLogs, milestones } = summarizeReading(feedLists, { today, weekStart: today, now: Date.now(), historyCap: FEED_LOGS_PER_PERSON, graceMonths: new Set() });
     // Each friend's streak, from their longer history: grace days in every month they read, and this month.
     const streaks: Record<string, number> = {};
