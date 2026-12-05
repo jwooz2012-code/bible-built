@@ -12,6 +12,7 @@ import { groupByDateKey, computeStreakWithGrace } from '@/components/trackers/de
 import { getDateKey } from '@/components/bible/utils/dateUtils';
 import CommunityFeed from '@/components/community/CommunityFeed';
 import CheerButton from '@/components/community/CheerButton';
+import { useCheersFor } from '@/components/community/useCheers';
 import WeeklyRecapCard from '@/components/social/WeeklyRecapCard';
 import GroupBoards from '@/components/group/GroupBoards';
 import GroupSectionTabs from '@/components/group/GroupSectionTabs';
@@ -137,6 +138,15 @@ export default function GroupDetail() {
   const summary = isSummary(groupData);
   const milestones = summary ? (groupData?.milestones ?? []) : null;
   const feedUsers = useMemo(() => Object.fromEntries(members.map((u) => [u.id, u])), [members]);
+  // Cheers for everyone in the group start loading straight away (the Groups list already knows
+  // who's in it), alongside the group data rather than after it.
+  const listedGroup = queryClient.getQueryData(myGroupsKey(user?.id))?.find((g) => g.id === groupId);
+  const cheerGroup = group ?? listedGroup;
+  const cheerIds = useMemo(
+    () => (cheerGroup ? [...new Set([cheerGroup.ownerId, ...(cheerGroup.memberIds ?? [])])].filter(Boolean) : []),
+    [cheerGroup],
+  );
+  useCheersFor(cheerIds);
   const setGroup = (updated) => queryClient.setQueryData(groupDataKey(groupId), (d) => (d ? { ...d, group: updated } : d));
   const [recap, setRecap] = useState(null);
   const [tab, setTab] = useState('streak');
@@ -552,6 +562,7 @@ export default function GroupDetail() {
                 meId={user?.id}
                 historyCap={2000}
                 milestones={milestones}
+                cheerIds={cheerIds}
                 canCheer={isMember}
                 emptyTitle="No activity yet"
                 emptyText="Start reading to see activity here"

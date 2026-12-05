@@ -59,11 +59,64 @@ async function circleOf(db: any, userId: string) {
   return circle;
 }
 
-// Run async work over a list a few at a time, so big feeds don't trip the rate limit.
-async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>) {
-  const out: R[] = [];
-  for (let i = 0; i < items.length; i += size) out.push(...await Promise.all(items.slice(i, i + size).map(fn)));
-  return out;
+const PARALLEL = 8;   // lookups in flight at once, to stay under Base44's rate limit
+const IN_CHUNK = 50;  // ids per batched lookup
+const IN_LIMIT = 5000;
+
+// Runs the tasks with at most `limit` in flight, keeping results in order.
+async function runLimited<T>(tasks: (() => Promise<T>)[], limit: number): Promise<T[]> {
+  const results: T[] = new Array(tasks.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < tasks.length) {
+      const i = next++;
+      results[i] = await tasks[i]();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+  return results;
+}
+
+const chunk = <T,>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
+const createdTime = (row: any) => new Date(row?.created_date ?? 0).getTime();
+
+/**
+ * Rows of `entity` whose `field` is one of `ids`, newest first, at most `perId` for each id
+ * (the same rows as asking for each id on its own). Asks for 50 ids at a time ($in) and checks
+ * the answer; if Base44 doesn't honour $in, the answer was cut off, or it came back empty
+ * without `trustEmpty`, it asks one id at a time instead, as before.
+ */
+export async function rowsWhereIn(db: any, entity: string, field: string, ids: string[], { perId = IN_LIMIT, trustEmpty = false } = {}) {
+  const byId = new Map<string, any[]>();
+  const parts = await runLimited(chunk(ids, IN_CHUNK).map((part) => async () => {
+    let rows: any[] | null = null;
+    try {
+      const got = await fetchWithRetry(() => db.entities[entity].filter({ [field]: { $in: part } }, '-created_date', IN_LIMIT));
+      if (Array.isArray(got) && got.length < IN_LIMIT && got.every((r: any) => part.includes(r?.[field])) && (got.length > 0 || trustEmpty)) rows = got;
+    } catch {
+      rows = null;
+    }
+    if (rows !== null) return rows;
+    const each = await runLimited(part.map((id) => () => fetchWithRetry(() => db.entities[entity].filter({ [field]: id }, '-created_date', perId))), PARALLEL);
+    return (each as any[][]).flat();
+  }), 3);
+  parts.flat().forEach((r: any) => {
+    const id = r?.[field];
+    if (!ids.includes(id)) return;
+    if (!byId.has(id)) byId.set(id, []);
+    byId.get(id)!.push(r);
+  });
+  return ids.flatMap((id) => (byId.get(id) ?? []).sort((a, b) => createdTime(b) - createdTime(a)).slice(0, perId));
+}
+
+// Whether Base44 answers $in lookups: asks for the caller's own profile that way.
+async function inWorks(db: any, userId: string) {
+  try {
+    const got = await fetchWithRetry(() => db.entities.User.filter({ id: { $in: [userId] } }, '-created_date', 5));
+    return Array.isArray(got) && got.length === 1 && got[0]?.id === userId;
+  } catch {
+    return false;
+  }
 }
 
 // Recent cheers received by people in the caller's circle, so feeds can show reaction counts and who reacted.
@@ -73,14 +126,15 @@ export async function handleGetCheers(base44: any, user: any, body: any) {
   const sinceDays = Math.min(Math.max(Number(body?.sinceDays) || 21, 1), 60);
   if (requested.length === 0) return { status: 200, body: { cheers: [] } };
 
-  const circle = await circleOf(db, user.id);
+  const [circle, trustEmpty] = await Promise.all([circleOf(db, user.id), inWorks(db, user.id)]);
   const ids = requested.filter((id) => circle.has(id as string)) as string[];
   const since = Date.now() - sinceDays * DAY_MS;
-  const lists = await inBatches(ids, 5, (id) => fetchWithRetry(() => db.entities.Cheer.filter({ toUserId: id }, '-created_date', 300)));
+  // Each person's newest 300 cheers, as before, but asked for together.
+  const received = await rowsWhereIn(db, 'Cheer', 'toUserId', ids, { perId: 300, trustEmpty });
 
   // Newest first, so if a double tap ever saved two cheers for one item, only the latest counts.
   const seen = new Set<string>();
-  const cheers = lists.flat()
+  const cheers = received
     .filter((c: any) => new Date(c.createdAt ?? c.created_date).getTime() >= since)
     .sort((a: any, b: any) => new Date(b.createdAt ?? b.created_date).getTime() - new Date(a.createdAt ?? a.created_date).getTime())
     .filter((c: any) => {
@@ -92,7 +146,7 @@ export async function handleGetCheers(base44: any, user: any, body: any) {
 
   // Senders can be outside the caller's circle (a friend's friend), so names come from here.
   const senderIds = [...new Set(cheers.map((c: any) => c.fromUserId as string))].slice(0, 150);
-  const senders = await inBatches(senderIds, 5, (id) => fetchWithRetry(() => db.entities.User.filter({ id })).then((r: any[]) => r[0]));
+  const senders = await rowsWhereIn(db, 'User', 'id', senderIds, { perId: 1, trustEmpty });
   const names: Record<string, string> = {};
   senders.forEach((u: any) => { if (u) names[u.id] = u.displayName || u.full_name || 'Someone'; });
 

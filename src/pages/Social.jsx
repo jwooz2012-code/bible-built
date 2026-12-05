@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
 import CommunityFeed from '@/components/community/CommunityFeed';
 import CheerButton from '@/components/community/CheerButton';
+import { useCheersFor } from '@/components/community/useCheers';
 import { readOnDay, latestBookByUser } from '@/components/community/buildFeed';
 import { boardHasNew } from '@/components/group/boardSeen';
 import { useQueryClient } from '@tanstack/react-query';
@@ -130,6 +131,9 @@ export default function Social() {
   const feedLogs = pageData?.logs ?? [];
   const feedPeople = pageData?.people ?? [];
   const feedUsers = Object.fromEntries(feedPeople.map((u) => [u.id, u]));
+  // Cheers for everyone in the feed start loading now (from the saved copy on a return visit), not once the feed is built.
+  const feedPeopleIds = feedPeople.map((u) => u.id);
+  useCheersFor(feedPeopleIds);
   const feedMilestones = pageData?.format === 'summary-1' ? (pageData.milestones ?? []) : null;
   const refetchPage = page.refetch;
   const refresh = useCallback(() => refetchPage(), [refetchPage]);
@@ -581,6 +585,7 @@ export default function Social() {
       <CommunityFeed
         logs={feedLogs}
         milestones={feedMilestones}
+        cheerIds={feedPeopleIds}
         usersById={feedUsers}
         people={feedPeople}
         meId={user?.id}
