@@ -113,7 +113,7 @@ async function loadAuthors(db: any, ids: string[]) {
     if (rows === null) {
       rows = [];
       for (let j = 0; j < part.length; j += 5) {
-        const lists = await Promise.all(part.slice(j, j + 5).map((id) => readWithRetry(() => db.entities.User.filter({ id }))));
+        const lists = await Promise.all(part.slice(j, j + 5).map((id) => readWithRetry<any[]>(() => db.entities.User.filter({ id }))));
         lists.forEach((list: any[]) => { if (list?.[0]) rows!.push(list[0]); });
       }
     }
