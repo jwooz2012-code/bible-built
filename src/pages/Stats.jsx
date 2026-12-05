@@ -26,6 +26,8 @@ import { useChallengeAttempts, summarizeAttempts } from '@/components/challenge/
 import { CHALLENGES, isBookComplete, hasUnlockedChallenge } from '@/data/challenges';
 import { groupByDateKey, computeVelocity, computeBookProgress, computeSectionCoverage, computeRecords } from '@/components/trackers/deriveStats';
 import { BOOK_TO_SECTION, computeSectionTotals } from '@/components/bible/bibleSections';
+import RecapEntryCard from '@/components/recap/RecapEntryCard';
+import { recapYearFor } from '@/components/recap/recapData';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
 
 export default function Stats() {
@@ -149,6 +151,8 @@ export default function Stats() {
         >
           <h1 className="text-3xl font-bold text-foreground tracking-tight">Statistics</h1>
         </motion.div>
+
+        {recapYearFor() && <RecapEntryCard year={recapYearFor()} returnTo="/stats" />}
 
 
 

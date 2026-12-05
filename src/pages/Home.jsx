@@ -51,6 +51,8 @@ import { useChallengeAttempts, summarizeAttempts } from '@/components/challenge/
 import { getChallengeForBook, isBookComplete } from '@/data/challenges';
 import CheeredPopup from '@/components/community/CheeredPopup';
 import ChristmasCountdown from '@/components/holiday/ChristmasCountdown';
+import RecapEntryCard from '@/components/recap/RecapEntryCard';
+import { recapYearFor, showRecapOnHome, recapAnnouncementId } from '@/components/recap/recapData';
 
 const WEEKLY_QUOTES = [
   "Faithfulness is built one chapter at a time.",
@@ -162,6 +164,16 @@ export default function Home() {
     && joinedBeforePlansDrop
     && getDateKey() <= THEMED_PLANS_DROP.newUntil
     && user?.tourStatus !== 'skipped';
+
+  // "Year in the Word" card, Dec 15 – Jan 15, until dismissed (synced across devices).
+  const recapYear = recapYearFor();
+  const showRecapCard = !!recapYear && showRecapOnHome()
+    && !seenAnnouncements.includes(recapAnnouncementId(recapYear));
+  const dismissRecapCard = () => {
+    const announcementsSeen = [...seenAnnouncements, recapAnnouncementId(recapYear)];
+    updateUser({ announcementsSeen });
+    base44.auth.updateMe({ announcementsSeen }).catch((error) => console.error('Failed to save announcement:', error));
+  };
 
   const markNewPlansSeen = () => {
     const announcementsSeen = [...seenAnnouncements, THEMED_PLANS_DROP.id];
@@ -501,6 +513,9 @@ export default function Home() {
             )}
 
             <AnimatePresence>
+              {showRecapCard && (
+                <RecapEntryCard key="recap-card" year={recapYear} returnTo="/home" onDismiss={dismissRecapCard} />
+              )}
               {user.tourStatus === 'skipped' && (
                 <TourPromptCard
                   key="tour-card"

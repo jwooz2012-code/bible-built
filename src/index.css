@@ -143,3 +143,17 @@
 @media (prefers-reduced-motion: reduce) {
   .bb-bulb { animation: none; }
 }
+
+/* Falling snow (see components/holiday/Snowfall). */
+@keyframes bb-snowfall {
+  from { transform: translate3d(0, -12px, 0); }
+  to { transform: translate3d(var(--bb-drift, 0px), 105vh, 0); }
+}
+.bb-flake {
+  animation-name: bb-snowfall;
+  animation-iteration-count: infinite;
+  animation-timing-function: linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bb-snow { display: none; }
+}
