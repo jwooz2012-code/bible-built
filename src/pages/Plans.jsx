@@ -5,6 +5,7 @@ import { base44 } from '@/api/base44Client';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/lib/AuthContext';
 import { Compass, Settings, ChevronRight, Check } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { createPageUrl } from '@/utils';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
@@ -213,17 +214,18 @@ export default function PlansPage() {
             </button>
           </div>
 
-          {/* Continue Button */}
-          <div className="pt-4">
-            <Button 
-              size="lg"
-              className="w-full text-base h-12"
-              onClick={handleContinue}
-              disabled={!selectedMode}
-            >
-              Continue
-            </Button>
-          </div>
+          {/* Continue: only once a reading mode is picked, so it never looks like a broken button */}
+          {selectedMode && (
+            <motion.div className="pt-4" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+              <Button
+                size="lg"
+                className="w-full text-base h-12"
+                onClick={handleContinue}
+              >
+                Continue
+              </Button>
+            </motion.div>
+          )}
         </div>
       </div>
     </div>
