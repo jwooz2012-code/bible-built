@@ -7,7 +7,7 @@ const KJV_VERSES = [
   { text: "I can do all things through Christ which strengtheneth me.", ref: "Philippians 4:13" },
   { text: "The LORD is my shepherd; I shall not want.", ref: "Psalm 23:1" },
   { text: "Trust in the LORD with all thine heart; and lean not unto thine own understanding.", ref: "Proverbs 3:5" },
-  { text: "Be strong and courageous. Do not be afraid; do not be discouraged, for the LORD thy God will be with thee.", ref: "Joshua 1:9" },
+  { text: "Be strong and of a good courage; be not afraid, neither be thou dismayed: for the LORD thy God is with thee whithersoever thou goest.", ref: "Joshua 1:9" },
   { text: "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.", ref: "John 3:16" },
   { text: "The LORD is my light and my salvation; whom shall I fear?", ref: "Psalm 27:1" },
   { text: "But they that wait upon the LORD shall renew their strength; they shall mount up with wings as eagles.", ref: "Isaiah 40:31" },
