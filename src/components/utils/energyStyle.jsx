@@ -357,9 +357,10 @@ html.energy body::after {
   z-index: 1;
 }
 
-html.energy .bb-energy-card,
-html.energy [class*="card"],
-html.energy [class*="rounded"] {
+/* The Bible reader's Paper and Night pages keep their own solid colors. */
+html.energy .bb-energy-card:not([data-reader-theme="paper"] *):not([data-reader-theme="night"] *),
+html.energy [class*="card"]:not([data-reader-theme="paper"] *):not([data-reader-theme="night"] *),
+html.energy [class*="rounded"]:not([data-reader-theme="paper"] *):not([data-reader-theme="night"] *) {
   background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.03));
   border: 1px solid rgba(255,255,255,0.12);
   backdrop-filter: blur(12px);
