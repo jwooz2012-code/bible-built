@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { triggerHaptic } from '@/components/utils/haptics';
 import { useTheme } from '@/components/ThemeProvider';
 
-export default function ChapterTile({ chapter, timesRead, onClick, disabled, chapterId }) {
+export default function ChapterTile({ chapter, timesRead, onClick, disabled, chapterId, christmasStar = false }) {
   const { energyMode, energyPalette, resolvedTheme } = useTheme();
   const [floaters, setFloaters] = useState([]);
 
@@ -93,6 +93,16 @@ export default function ChapterTile({ chapter, timesRead, onClick, disabled, cha
         );
       })()}
       
+      {christmasStar && (
+        <span
+          aria-label="Part of the Christmas story"
+          className="absolute top-1 left-1.5 text-[11px] leading-none pointer-events-none"
+          style={{ color: '#EAB308', textShadow: '0 0 4px rgba(234,179,8,0.6)' }}
+        >
+          ★
+        </span>
+      )}
+
       <span
         className="text-base font-semibold leading-none"
         style={{ 

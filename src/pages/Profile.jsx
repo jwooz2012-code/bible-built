@@ -12,6 +12,8 @@ import { getAchievementIcon, getAchievementColor } from '@/components/badges/bad
 import { triggerHaptic } from '@/components/utils/haptics';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
 import AvatarPicker from '@/components/profile/AvatarPicker';
+import SantaHat from '@/components/holiday/SantaHat';
+import { useHolidayDecor } from '@/components/holiday/holidaySeason';
 import { Link } from 'react-router-dom';
 import {
   ChevronRight, Share2, UserPlus, Settings,
@@ -113,6 +115,7 @@ function ShareSheet({ onClose, onSelect }) {
 // ── Main Page ─────────────────────────────────────────────────────────────────
 export default function Profile() {
   const { user, isLoadingAuth, retryAuth, logout } = useAuth();
+  const { showDecor } = useHolidayDecor();
   const [avatarData, setAvatarData] = useState(null);
   const [showShareSheet, setShowShareSheet] = useState(false);
   const [selectedBadge, setSelectedBadge] = useState(null);
@@ -211,17 +214,27 @@ export default function Profile() {
             <div className="absolute -top-8 -right-8 w-32 h-32 rounded-full bg-orange-400/10 blur-2xl pointer-events-none" />
 
             <div className="flex flex-col items-center pt-2 pb-2">
-              <AvatarPicker
-                initials={initials}
-                avatarData={avatarData}
-                onUpdate={(data) => setAvatarData(prev => ({ ...prev, ...data }))}
-              />
+              <div className="relative">
+                <AvatarPicker
+                  initials={initials}
+                  avatarData={avatarData}
+                  onUpdate={(data) => setAvatarData(prev => ({ ...prev, ...data }))}
+                />
+                {showDecor && (
+                  <SantaHat size={36} style={{ position: 'absolute', top: -15, right: -13, transform: 'rotate(24deg)' }} />
+                )}
+              </div>
 
               <h1 className="text-[22px] font-bold text-foreground mt-3 mb-2">{displayName}</h1>
 
               {/* Streak pill */}
               <div className="flex items-center gap-1.5 px-3.5 py-1 rounded-full mb-5" style={{ background: 'rgba(251,146,60,0.12)' }}>
-                <Flame className="w-3.5 h-3.5 text-orange-400" />
+                <span className="relative inline-flex">
+                  <Flame className="w-3.5 h-3.5 text-orange-400" />
+                  {showDecor && (
+                    <SantaHat size={13} style={{ position: 'absolute', top: -7, left: 3, transform: 'rotate(18deg)' }} />
+                  )}
+                </span>
                 <span className="text-[13px] font-semibold text-orange-400">{currentStreak}-day streak</span>
               </div>
 

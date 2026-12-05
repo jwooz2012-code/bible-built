@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Snowflake } from 'lucide-react';
+import { useHolidayDecor } from '@/components/holiday/holidaySeason';
 
 const KJV_VERSES = [
   { text: "I can do all things through Christ which strengtheneth me.", ref: "Philippians 4:13" },
   { text: "The LORD is my shepherd; I shall not want.", ref: "Psalm 23:1" },
   { text: "Trust in the LORD with all thine heart; and lean not unto thine own understanding.", ref: "Proverbs 3:5" },
-  { text: "Be strong and courageous. Do not be afraid; do not be discouraged, for the LORD thy God will be with thee.", ref: "Joshua 1:9" },
+  { text: "Be strong and of a good courage; be not afraid, neither be thou dismayed: for the LORD thy God is with thee whithersoever thou goest.", ref: "Joshua 1:9" },
   { text: "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.", ref: "John 3:16" },
   { text: "The LORD is my light and my salvation; whom shall I fear?", ref: "Psalm 27:1" },
   { text: "But they that wait upon the LORD shall renew their strength; they shall mount up with wings as eagles.", ref: "Isaiah 40:31" },
@@ -19,6 +21,7 @@ const KJV_VERSES = [
 export default function LoadingSpinner() {
   const [verseIndex, setVerseIndex] = useState(() => Math.floor(Math.random() * KJV_VERSES.length));
   const [visible, setVisible] = useState(true);
+  const { showDecor } = useHolidayDecor();
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -35,7 +38,24 @@ export default function LoadingSpinner() {
 
   return (
     <div className="flex flex-col items-center justify-center gap-8 px-6">
-      {/* Concentric Rings */}
+      {showDecor ? (
+        /* Christmas season: a spinning snowflake inside a red and green ring */
+        <div className="relative w-16 h-16 flex items-center justify-center" data-snowflake-spinner>
+          <motion.div
+            className="absolute inset-0 rounded-full"
+            style={{ border: '3px solid transparent', borderTopColor: '#DC2626', borderBottomColor: '#16A34A' }}
+            animate={{ rotate: 360 }}
+            transition={{ duration: 1.8, repeat: Infinity, ease: 'linear' }}
+          />
+          <motion.div
+            animate={{ rotate: -360 }}
+            transition={{ duration: 3, repeat: Infinity, ease: 'linear' }}
+          >
+            <Snowflake className="w-8 h-8" style={{ color: '#60A5FA' }} strokeWidth={2} />
+          </motion.div>
+        </div>
+      ) : (
+      /* Concentric Rings */
       <div className="relative w-16 h-16 flex items-center justify-center">
         {/* Outer ring */}
         <motion.div
@@ -69,6 +89,7 @@ export default function LoadingSpinner() {
           transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
         />
       </div>
+      )}
 
       {/* Verse */}
       <AnimatePresence mode="wait">

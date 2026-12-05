@@ -60,3 +60,30 @@ export function festiveConfetti(options, showDecor) {
   if (!showDecor) return options;
   return { ...options, colors: FESTIVE_COLORS, shapes: ['star', 'circle', 'square'] };
 }
+
+// Candy-cane stripes for progress bars. Inline style, so it wins over theme classes.
+export const CANDY_STRIPE = {
+  backgroundColor: '#DC2626',
+  backgroundImage: 'repeating-linear-gradient(-45deg, #DC2626 0 5px, #FFFFFF 5px 10px)',
+  backgroundSize: 'auto',
+};
+
+// Chapters that tell the Christmas story (book index from BIBLE_BOOKS → chapters).
+const CHRISTMAS_CHAPTERS = {
+  22: [7, 9], // Isaiah: Immanuel; "unto us a child is born"
+  32: [5], // Micah: out of Bethlehem
+  39: [1, 2], // Matthew: Joseph's dream; the wise men
+  41: [1, 2], // Luke: Gabriel and Mary; the shepherds
+  42: [1], // John: the Word was made flesh
+};
+
+export function isChristmasChapter(bookIndex, chapter) {
+  return !!CHRISTMAS_CHAPTERS[bookIndex]?.includes(chapter);
+}
+
+export function bookHasChristmasChapters(bookIndex) {
+  return !!CHRISTMAS_CHAPTERS[bookIndex];
+}
+
+export const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;

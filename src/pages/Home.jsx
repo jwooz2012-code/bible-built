@@ -51,6 +51,8 @@ import { useChallengeAttempts, summarizeAttempts } from '@/components/challenge/
 import { getChallengeForBook, isBookComplete } from '@/data/challenges';
 import CheeredPopup from '@/components/community/CheeredPopup';
 import ChristmasCountdown from '@/components/holiday/ChristmasCountdown';
+import HomeSnow from '@/components/holiday/HomeSnow';
+import { useHolidayDecor, isChristmasChapter, bookHasChristmasChapters } from '@/components/holiday/holidaySeason';
 import RecapEntryCard from '@/components/recap/RecapEntryCard';
 import { recapYearFor, showRecapOnHome, recapAnnouncementId } from '@/components/recap/recapData';
 
@@ -156,6 +158,8 @@ export default function Home() {
     updateUser({ tourStatus: 'dismissed' });
     base44.auth.updateMe({ tourStatus: 'dismissed' }).catch((error) => console.error('Failed to save tour status:', error));
   };
+
+  const { showDecor } = useHolidayDecor();
 
   // One-time announcement for readers who joined before the new themed plans shipped.
   const seenAnnouncements = user?.announcementsSeen || [];
@@ -503,6 +507,7 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-background pb-24">
+      <HomeSnow />
       <div className="max-w-6xl mx-auto px-5 pb-8">
         {!selectedBook && (
           <>
@@ -729,12 +734,18 @@ export default function Home() {
                     chapter={chapter}
                     chapterId={chapterId}
                     timesRead={chapterStats.timesRead}
+                    christmasStar={showDecor && isChristmasChapter(selectedBook.index, chapter)}
                     onClick={() => handleChapterClick(selectedBook, chapter, chapterId)}
                     disabled={isMarkingRead || isUndoingRead}
                   />
                 );
               })}
             </div>
+            {showDecor && bookHasChristmasChapters(selectedBook.index) && (
+              <p className="text-xs text-center text-muted-foreground mt-4 flex items-center justify-center gap-1.5">
+                <span aria-hidden="true" style={{ color: '#EAB308' }}>★</span> Part of the Christmas story
+              </p>
+            )}
 
             {/* Book challenge sits below every chapter, so readers scroll past the book to reach it */}
             {(() => {
