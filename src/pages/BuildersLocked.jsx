@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { base44 } from '@/api/base44Client';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
-import { Shield, Users, UserPlus, Star, Landmark, Lock, Share2 } from 'lucide-react';
+import { Users, UserPlus, Star, Landmark, Lock, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 const PREVIEW_CARDS = [

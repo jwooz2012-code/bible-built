@@ -1,6 +1,5 @@
 // components/bible/bibleSections.js
 
-import { BIBLE_BOOKS } from "./bibleData";
 
 export const SECTION_ORDER = [
   "Law",

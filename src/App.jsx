@@ -10,6 +10,7 @@ import ChallengePage from '@/components/challenge/ChallengePage';
 import GroupDetail from './pages/GroupDetail';
 import UserDetail from './pages/UserDetail';
 import MyHighlights from './pages/MyHighlights';
+import YearRecap from './pages/YearRecap';
 import { BrowserRouter as Router, Route, Routes, Navigate, useLocation } from 'react-router-dom';
 import PageNotFound from './lib/PageNotFound';
 import OnboardingFlow from './pages/OnboardingFlow';
@@ -97,6 +98,7 @@ const AppInner = () => {
 
         <Route path="/tour" element={<FeatureTour />} />
         <Route path="/challenge" element={afterSetup(<ChallengePage />)} />
+        <Route path="/recap" element={afterSetup(<YearRecap />)} />
         <Route path="/social" element={afterSetup(<LayoutWrapper currentPageName="social"><Social /></LayoutWrapper>)} />
         <Route path="/treasury" element={afterSetup(<LayoutWrapper currentPageName="treasury"><Treasury /></LayoutWrapper>)} />
         <Route path="/profile" element={afterSetup(<LayoutWrapper currentPageName="profile"><Profile /></LayoutWrapper>)} />

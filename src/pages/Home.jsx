@@ -2,21 +2,19 @@ import React, { useState, useEffect, useMemo, useCallback, startTransition } fro
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, BookOpen, CheckSquare, Zap, BookMarked } from 'lucide-react';
+import { ArrowLeft, BookOpen, CheckSquare, Zap } from 'lucide-react';
 import { triggerHaptic } from '@/components/utils/haptics';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
 import LoadingSpinner from '@/components/shared/LoadingSpinner';
 import AuthRecoveryScreen from '@/components/auth/AuthRecoveryScreen';
 
 import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
-import PageHeader from '@/components/shared/PageHeader';
 import BookCard from '@/components/shared/BookCard';
 import ChapterTile from '@/components/shared/ChapterTile';
 import WeekView from '@/components/shared/WeekView';
-import { BIBLE_BOOKS, generateChapterId, TOTAL_CHAPTERS, OT_CHAPTERS, NT_CHAPTERS } from '@/components/bible/bibleData';
+import { BIBLE_BOOKS, generateChapterId } from '@/components/bible/bibleData';
 import { useDayReadingLogs } from '@/components/bible/hooks/useDayReadingLogs';
 import { useToggleChapterRead } from '@/components/bible/hooks/useToggleChapterRead';
 import { useReadingLogsRange } from '@/components/bible/hooks/useReadingLogsRange';
@@ -25,14 +23,9 @@ import { getDateKey, addDaysKey, formatDateKey } from '@/components/bible/utils/
 import { useReadingStats } from '@/components/bible/hooks/useReadingStats';
 import { useMostRecentBooks } from '@/components/bible/hooks/useMostRecentBooks';
 import { useReadingPlan } from '@/components/bible/hooks/useReadingPlan';
-import { useCurrentStreak } from '@/components/bible/hooks/useCurrentStreak';
 import { useStreakWithGrace } from '@/components/bible/hooks/useStreakWithGrace';
 import GraceAlertBanner from '@/components/home/GraceAlertBanner';
-import TodayProgressBar from '@/components/trackers/TodayProgressBar';
 import ProgressHero, { getTier } from '@/components/trackers/ProgressHero';
-import StreakCard from '@/components/trackers/StreakCard';
-import WeeklySummaryCard from '@/components/trackers/WeeklySummaryCard';
-import PersonalRecordsCard from '@/components/trackers/PersonalRecordsCard';
 
 import { dedupeChapterIds, groupByDateKey, computeStreaks, computeWeeklySummary, computeRecords } from '@/components/trackers/deriveStats';
 import XPBar from '@/components/energy/XPBar';
@@ -57,6 +50,9 @@ import ChallengeCard from '@/components/challenge/ChallengeCard';
 import { useChallengeAttempts, summarizeAttempts } from '@/components/challenge/useChallengeAttempts';
 import { getChallengeForBook, isBookComplete } from '@/data/challenges';
 import CheeredPopup from '@/components/community/CheeredPopup';
+import ChristmasCountdown from '@/components/holiday/ChristmasCountdown';
+import RecapEntryCard from '@/components/recap/RecapEntryCard';
+import { recapYearFor, showRecapOnHome, recapAnnouncementId } from '@/components/recap/recapData';
 
 const WEEKLY_QUOTES = [
   "Faithfulness is built one chapter at a time.",
@@ -168,6 +164,16 @@ export default function Home() {
     && joinedBeforePlansDrop
     && getDateKey() <= THEMED_PLANS_DROP.newUntil
     && user?.tourStatus !== 'skipped';
+
+  // "Year in the Word" card, Dec 15 – Jan 15, until dismissed (synced across devices).
+  const recapYear = recapYearFor();
+  const showRecapCard = !!recapYear && showRecapOnHome()
+    && !seenAnnouncements.includes(recapAnnouncementId(recapYear));
+  const dismissRecapCard = () => {
+    const announcementsSeen = [...seenAnnouncements, recapAnnouncementId(recapYear)];
+    updateUser({ announcementsSeen });
+    base44.auth.updateMe({ announcementsSeen }).catch((error) => console.error('Failed to save announcement:', error));
+  };
 
   const markNewPlansSeen = () => {
     const announcementsSeen = [...seenAnnouncements, THEMED_PLANS_DROP.id];
@@ -507,6 +513,9 @@ export default function Home() {
             )}
 
             <AnimatePresence>
+              {showRecapCard && (
+                <RecapEntryCard key="recap-card" year={recapYear} returnTo="/home" onDismiss={dismissRecapCard} />
+              )}
               {user.tourStatus === 'skipped' && (
                 <TourPromptCard
                   key="tour-card"
@@ -564,6 +573,8 @@ export default function Home() {
             )}
 
             <WeekView logs={allTimeLogs} tierColor={getTier(currentStreak).color} />
+
+            <ChristmasCountdown />
 
             {recentBooks.length > 0 && (
               <div className="mb-6">

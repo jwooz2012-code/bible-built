@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { fetchChapter, prefetchChapter } from '@/components/bible/utils/readerUtils';
-import { BIBLE_BOOKS, generateChapterId } from '@/components/bible/bibleData';
+import { generateChapterId } from '@/components/bible/bibleData';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
 import { base44 } from '@/api/base44Client';
 import { toast } from 'sonner';
@@ -29,6 +29,66 @@ function loadFontSizeIdx() {
     return DEFAULT_FONT_SIZE_IDX;
   }
 }
+// Page colors for the reader only. "default" follows the app's light/dark theme;
+// the others override the app's color variables inside the reader, so every
+// part of it (verses, bars, verse tools, note editor) switches together.
+// Values are "H S% L%", the same format as src/index.css. Remembered per device.
+const PAGE_THEMES = [
+  { id: 'default', label: 'Default', swatch: 'linear-gradient(135deg, #ffffff 50%, #171717 50%)' },
+  {
+    id: 'paper',
+    label: 'Paper',
+    swatch: '#F4ECDC',
+    colorScheme: 'light',
+    vars: {
+      '--background': '40 48% 92%',
+      '--foreground': '25 40% 14%',
+      '--card': '38 42% 88%',
+      '--card-foreground': '25 40% 14%',
+      '--popover': '38 42% 88%',
+      '--popover-foreground': '25 40% 14%',
+      '--primary': '25 40% 20%',
+      '--primary-foreground': '40 48% 94%',
+      '--muted': '36 32% 82%',
+      '--muted-foreground': '28 22% 34%',
+      '--border': '34 26% 76%',
+      '--input': '34 26% 76%',
+      '--ring': '25 40% 20%',
+    },
+  },
+  {
+    id: 'night',
+    label: 'Night',
+    swatch: '#1A1612',
+    colorScheme: 'dark',
+    vars: {
+      '--background': '30 14% 7%',
+      '--foreground': '36 32% 80%',
+      '--card': '30 12% 11%',
+      '--card-foreground': '36 32% 80%',
+      '--popover': '30 12% 11%',
+      '--popover-foreground': '36 32% 80%',
+      '--primary': '36 48% 62%',
+      '--primary-foreground': '30 14% 8%',
+      '--muted': '30 10% 17%',
+      '--muted-foreground': '32 16% 60%',
+      '--border': '30 10% 21%',
+      '--input': '30 10% 21%',
+      '--ring': '36 48% 62%',
+    },
+  },
+];
+const PAGE_THEME_KEY = 'bb_reader_page_theme';
+
+function loadPageThemeIdx() {
+  try {
+    const idx = PAGE_THEMES.findIndex((t) => t.id === localStorage.getItem(PAGE_THEME_KEY));
+    return idx >= 0 ? idx : 0;
+  } catch {
+    return 0;
+  }
+}
+
 const SPEEDS = [0.75, 1, 1.25, 1.5];
 
 async function copyText(text) {
@@ -73,6 +133,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
   const [loadError, setLoadError] = useState(null);
   const [verses, setVerses] = useState([]);
   const [fontSizeIdx, setFontSizeIdx] = useState(loadFontSizeIdx);
+  const [pageThemeIdx, setPageThemeIdx] = useState(loadPageThemeIdx);
 
   // Audio state
   const [audioVisible, setAudioVisible] = useState(false);
@@ -406,12 +467,28 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
     }
   };
 
+  const pageTheme = PAGE_THEMES[pageThemeIdx];
+  const nextPageTheme = PAGE_THEMES[(pageThemeIdx + 1) % PAGE_THEMES.length];
+  const cyclePageTheme = () => {
+    const next = (pageThemeIdx + 1) % PAGE_THEMES.length;
+    setPageThemeIdx(next);
+    triggerHaptic();
+    toast(`${PAGE_THEMES[next].label} page`, { id: 'reader-page-theme', duration: 1200 });
+    try {
+      localStorage.setItem(PAGE_THEME_KEY, PAGE_THEMES[next].id);
+    } catch {
+      // Private mode etc. — the color still applies for this session.
+    }
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-background z-[65] flex flex-col"
+      className="fixed inset-0 bg-background text-foreground z-[65] flex flex-col"
+      data-reader-theme={pageTheme.id}
+      style={pageTheme.vars ? { ...pageTheme.vars, colorScheme: pageTheme.colorScheme } : undefined}
     >
       {/* ── Header ── */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0" style={{ paddingTop: 'max(4rem, env(safe-area-inset-top, 0px))' }}>
@@ -587,6 +664,17 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
               aria-label="Larger text"
             >
               <span className="text-lg leading-none">A+</span>
+            </button>
+            <button
+              onClick={cyclePageTheme}
+              className="w-10 h-10 flex items-center justify-center rounded-xl"
+              aria-label={`Page color: ${pageTheme.label}. Tap for ${nextPageTheme.label}.`}
+              title={`Page color: ${pageTheme.label}`}
+            >
+              <span
+                className="block w-5 h-5 rounded-full border border-foreground/30"
+                style={{ background: pageTheme.swatch }}
+              />
             </button>
           </div>
 

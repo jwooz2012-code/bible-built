@@ -1,17 +1,28 @@
 import React, { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { BookOpen } from 'lucide-react';
+import confetti from 'canvas-confetti';
 import { getChallengeForBook } from '@/data/challenges';
+import { festiveConfetti, useHolidayDecor } from '@/components/holiday/holidaySeason';
 
 export default function BookCelebration({ data, onDismiss }) {
   const { bookName } = data;
   const challenge = getChallengeForBook(bookName);
   const DURATION = 4500;
 
+  const { showDecor } = useHolidayDecor();
+
   useEffect(() => {
     const t = setTimeout(onDismiss, DURATION);
     return () => clearTimeout(t);
   }, [onDismiss]);
+
+  // Christmas season only: a small red, green and gold burst for finishing a book.
+  useEffect(() => {
+    if (!showDecor) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    confetti(festiveConfetti({ particleCount: 60, spread: 80, startVelocity: 32, origin: { y: 0.75 }, zIndex: 9999 }, true));
+  }, [showDecor]);
 
   return (
     <motion.div

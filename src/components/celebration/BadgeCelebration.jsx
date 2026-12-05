@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useEffect } from 'react';
+import { motion } from 'framer-motion';
 import { getAchievementIcon, getAchievementColor } from '@/components/badges/badgeIcons';
 import { BADGE_SCRIPTURES } from '@/components/badges/badgeScriptures';
 

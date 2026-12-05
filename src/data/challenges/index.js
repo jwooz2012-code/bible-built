@@ -2,11 +2,14 @@ import { BIBLE_BOOKS } from '@/components/bible/bibleData';
 import { HOSEA_CHALLENGE } from './hosea';
 import { JONAH_CHALLENGE } from './jonah';
 import { RUTH_CHALLENGE } from './ruth';
+import { ESTHER_CHALLENGE } from './esther';
 import { JAMES_CHALLENGE } from './james';
 import { MARK_CHALLENGE } from './mark';
+import { JOHN_CHALLENGE } from './john';
+import { PHILIPPIANS_CHALLENGE } from './philippians';
 
 // Bible order, so lists (like the Stats page) read naturally.
-export const CHALLENGES = [RUTH_CHALLENGE, HOSEA_CHALLENGE, JONAH_CHALLENGE, MARK_CHALLENGE, JAMES_CHALLENGE];
+export const CHALLENGES = [RUTH_CHALLENGE, ESTHER_CHALLENGE, HOSEA_CHALLENGE, JONAH_CHALLENGE, MARK_CHALLENGE, JOHN_CHALLENGE, PHILIPPIANS_CHALLENGE, JAMES_CHALLENGE];
 
 export const getChallenge = (id) => CHALLENGES.find((c) => c.id === id) || null;
 export const getChallengeForBook = (bookName) => CHALLENGES.find((c) => c.book === bookName) || null;

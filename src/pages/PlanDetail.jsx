@@ -3,13 +3,11 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Shield, Compass, Crown, Heart, Lamp, Leaf, Hourglass, Scroll } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
 import { PLAN_PRESETS } from '@/components/bible/plans/planPresets';
 import { CURATED_PLANS } from '@/components/bible/plans/curatedPlans';
-import { BIBLE_BOOKS } from '@/components/bible/bibleData';
 import { useUpsertReadingPlan } from '@/components/bible/hooks/useReadingPlan';
-import { getDateKey, addDaysKey } from '@/components/bible/utils/dateUtils';
+import { getDateKey } from '@/components/bible/utils/dateUtils';
 import { toast } from 'sonner';
 import PlanInfoCard from '@/components/bible/plans/PlanInfoCard';
 
