@@ -184,18 +184,25 @@ export default function GroupDetail() {
   // After joining or removing someone, fetch the group again (the page keeps showing meanwhile).
   const load = useCallback(() => queryClient.invalidateQueries({ queryKey: groupDataKey(groupId) }), [queryClient, groupId]);
 
-  // This week's recap stays on the group page (even after the notification is opened)
-  // until it's a week old or the reader dismisses it here or on the Friends tab.
+  // This week's recap shows once: the first time the group is opened after it arrives (that
+  // counts as reading it, on every device). After that it only shows when opened from the
+  // notification (`recap=1`), until it's a week old.
+  const fromRecapNotification = params.get('recap') === '1';
   useEffect(() => {
     if (!user?.id || !groupId) return;
     base44.entities.Notification.filter({ userId: user.id, type: 'weekly_recap', relatedId: groupId }, '-created_date', 5)
       .then((list) => {
         const latest = [...list].sort((a, b) => new Date(b.createdAt ?? b.created_date) - new Date(a.createdAt ?? a.created_date))[0];
         const fresh = latest && Date.now() - new Date(latest.createdAt ?? latest.created_date).getTime() < 7 * 86400000;
-        setRecap(fresh && !latest.payload?.dismissed ? latest : null);
+        if (!fresh) { setRecap(null); return; }
+        const firstLook = !latest.payload?.seen && !latest.payload?.dismissed;
+        setRecap(fromRecapNotification || firstLook ? latest : null);
+        if (firstLook) {
+          base44.entities.Notification.update(latest.id, { isRead: true, payload: { ...(latest.payload ?? {}), seen: true } }).catch(() => {});
+        }
       })
       .catch(() => {});
-  }, [user?.id, groupId]);
+  }, [user?.id, groupId, fromRecapNotification]);
 
   useEffect(() => {
     if (!shouldAutoJoin || !groupId || !user?.id || !group) return;

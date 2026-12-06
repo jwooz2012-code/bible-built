@@ -97,7 +97,7 @@ export default function NotificationsSheet({ open, onClose, notifications, markR
       cheer: `/user-detail?id=${n.relatedId}`,
       high_five: `/user-detail?id=${n.relatedId}`,
       nudge: `/user-detail?id=${n.relatedId}`,
-      weekly_recap: `/group-detail?id=${n.relatedId}`,
+      weekly_recap: `/group-detail?id=${n.relatedId}&recap=1`, // shows the recap again, even after it was seen
       league_promotion: `/group-detail?id=${n.relatedId}`,
       group_prayer: `/group-detail?id=${n.relatedId}&board=prayer`,
     }[n.type];
