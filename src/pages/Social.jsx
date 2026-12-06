@@ -161,11 +161,8 @@ export default function Social() {
   // ── Data loading ───────────────────────────────────────────
   const loadRecap = useCallback(async () => {
     if (!user?.id) return;
-    const [legacy, recaps] = await Promise.all([
-      base44.entities.Notification.filter({ userId: user.id, type: 'league_promotion', isRead: false }),
-      base44.entities.Notification.filter({ userId: user.id, type: 'weekly_recap', isRead: false }),
-    ]);
-    const notifs = [...recaps, ...legacy];
+    // Weekly group recaps show on the group page and in notifications, not here as well.
+    const notifs = await base44.entities.Notification.filter({ userId: user.id, type: 'league_promotion', isRead: false });
     if (notifs.length > 0) {
       notifs.sort((a, b) => new Date(b.createdAt ?? b.created_date) - new Date(a.createdAt ?? a.created_date));
       setRecapNotif(notifs[0]);
