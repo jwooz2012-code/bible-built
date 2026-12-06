@@ -86,6 +86,11 @@ export function useToggleChapterRead({ user, allLogs } = {}) {
             return [createdLog, ...filtered];
           }
         );
+        // The saved read is now in the history, so pages can drop their instant mark
+        // (same update, so the chapter is never counted twice).
+        window.dispatchEvent(new CustomEvent('biblebuilt:chapterReadSaved', {
+          detail: { chapterId: variables.chapterId }
+        }));
       });
 
       refreshSoon(queryClient, variables.userId);
@@ -171,6 +176,10 @@ export function useToggleChapterRead({ user, allLogs } = {}) {
       });
       
       refreshSoon(queryClient, variables.userId);
+      // Lets pages drop any instant "read" mark they still show for this chapter.
+      window.dispatchEvent(new CustomEvent('biblebuilt:chapterUnread', {
+        detail: { chapterId: variables.chapterId }
+      }));
 
       toast('Chapter unmarked');
     },

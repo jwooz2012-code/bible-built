@@ -126,11 +126,13 @@ async function copyText(text) {
  *   userId     — for marking chapters read
  *   onClose    — dismiss callback
  *   onMarkRead — called with { book, chapter, chapterId, testament } after logging
+ *   markChapterRead — optional: the page's shared save (useToggleChapterRead's markRead).
+ *                 When given, the page's chapter tiles update at once, like tapping a tile.
  *   initialVerse — optional verse to scroll to when the reader opens
  *
  * Tapping verses selects them for highlighting, notes, or copying (private to the user).
  */
-export default function BibleReader({ book, chapter: initialChapter, userId, onClose, onMarkRead, demoMode = false, initialVerse }) {
+export default function BibleReader({ book, chapter: initialChapter, userId, onClose, onMarkRead, markChapterRead, demoMode = false, initialVerse }) {
   const [chapter, setChapter] = useState(initialChapter);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
@@ -314,7 +316,26 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
     stopAudio();
     try {
       const chapterId = generateChapterId(book.index, chapter);
-      if (!demoMode) {
+      const useSharedSave = !demoMode && !!markChapterRead;
+      if (useSharedSave) {
+        // Same save as tapping a chapter tile: the tile fills in now, and the save message
+        // (with Undo), celebrations and XP come from the shared save. If it fails, that save
+        // shows the error and puts the tile back.
+        const now = new Date();
+        markChapterRead({
+          userId,
+          dateKey: getDateKey(now),
+          timestamp: now.toISOString(),
+          book: book.name,
+          bookIndex: book.index,
+          chapter,
+          chapterId,
+          testament: book.testament,
+        }).catch(() => {
+          setIsMarked(false);
+          setIsMarkingRead(false);
+        });
+      } else if (!demoMode) {
         const now = new Date();
         const dateKey = getDateKey(now);
         const timestamp = now.toISOString();
@@ -335,7 +356,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
         base44.analytics.track({ eventName: 'chapter_read_completed', properties: { book: book.name, chapter, testament: book.testament, chapterId } });
       }
       setIsMarked(true);
-      toast.success('Chapter marked as read');
+      if (!useSharedSave) toast.success('Chapter marked as read');
       // Christmas season: a little burst of snow and stars from the button.
       if (showDecor && !prefersReducedMotion()) {
         confetti({
@@ -357,7 +378,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
       toast.error('Failed to mark chapter');
       setIsMarkingRead(false);
     }
-  }, [demoMode, userId, isMarkingRead, isMarked, book, chapter, stopAudio, onMarkRead, onClose, showDecor]);
+  }, [demoMode, userId, isMarkingRead, isMarked, book, chapter, stopAudio, onMarkRead, markChapterRead, onClose, showDecor]);
 
   const verseList = useMemo(() => verses, [verses]);
 
