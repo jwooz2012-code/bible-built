@@ -119,7 +119,7 @@ export default function Home() {
         });
       });
     };
-    const onChapterReadError = (e) => {
+    const dropInstantMark = (e) => {
       const { chapterId } = e.detail || {};
       if (!chapterId) return;
       startTransition(() => {
@@ -127,10 +127,15 @@ export default function Home() {
       });
     };
     window.addEventListener('biblebuilt:chapterRead', onChapterRead);
-    window.addEventListener('biblebuilt:chapterReadError', onChapterReadError);
+    window.addEventListener('biblebuilt:chapterReadError', dropInstantMark);
+    // Undo removes the saved read, so drop the instant mark too or the tile stays filled in.
+    window.addEventListener('biblebuilt:chapterUnread', dropInstantMark);
+    window.addEventListener('biblebuilt:chapterReadSaved', dropInstantMark);
     return () => {
       window.removeEventListener('biblebuilt:chapterRead', onChapterRead);
-      window.removeEventListener('biblebuilt:chapterReadError', onChapterReadError);
+      window.removeEventListener('biblebuilt:chapterReadError', dropInstantMark);
+      window.removeEventListener('biblebuilt:chapterUnread', dropInstantMark);
+      window.removeEventListener('biblebuilt:chapterReadSaved', dropInstantMark);
     };
   }, []);
 
@@ -427,10 +432,8 @@ export default function Home() {
   const getChapterStats = (bookIndex, chapter) => {
     const chapterId = generateChapterId(bookIndex, chapter);
     const confirmedCount = chapterStatsMap[chapterId] || 0;
-    // Only add optimistic count when server hasn't confirmed yet (avoids double-count)
-    const optimisticCount = confirmedCount === 0
-      ? optimisticLogs.filter((log) => log.chapterId === chapterId && log._optimistic).length
-      : 0;
+    // Instant marks are dropped once their save lands, so these are reads still saving.
+    const optimisticCount = optimisticLogs.filter((log) => log.chapterId === chapterId && log._optimistic).length;
     return { timesRead: confirmedCount + optimisticCount };
   };
 
@@ -768,10 +771,7 @@ export default function Home() {
             chapter={readerState.chapter}
             userId={userId}
             onClose={() => setReaderState(null)}
-            onMarkRead={({ chapterId }) => {
-              setOptimisticLogs(prev => [...prev, { chapterId }]);
-              setReaderState(null);
-            }}
+            markChapterRead={markRead}
           />
         )}
       </AnimatePresence>
