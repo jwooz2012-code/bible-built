@@ -403,6 +403,7 @@ const publicGroup = (g: any) => ({
   id: g.id,
   name: g.name,
   avatarUrl: g.avatarUrl,
+  joinMode: joinModeOf(g),
   ownerId: g.ownerId,
   memberIds: g.memberIds ?? [],
   created_date: g.created_date,
@@ -424,9 +425,22 @@ export async function hasInvite(db: any, groupId: string, userId: string) {
   return (rows ?? []).some((n: any) => n?.userId === userId && n?.relatedId === groupId && n?.type === 'group_invite');
 }
 
-export async function canPreview(db: any, group: any, userId: string, code: unknown) {
-  if (joinModeOf(group) !== 'private' || codeMatches(group, code)) return true;
-  return hasInvite(db, group.id, userId);
+async function hasAskedToJoin(db: any, groupId: string, userId: string) {
+  const rows: any[] = await readWithRetry(() => db.Notification.filter({ type: 'group_join_request', relatedId: groupId }, '-created_date', 500));
+  return (rows ?? []).some((n: any) => n?.relatedId === groupId && n?.payload?.requesterId === userId && !n?.payload?.answer);
+}
+
+/**
+ * Whether someone outside the group may see its preview, and the button they get:
+ * 'join' (open group, their code or an invite), 'ask' (ask-to-join group) or 'requested'
+ * (they already asked). Null when the group is private to them.
+ */
+export async function previewAccess(db: any, group: any, userId: string, code: unknown) {
+  const mode = joinModeOf(group);
+  if (mode === 'open' || codeMatches(group, code)) return { join: 'join' };
+  if (userId && (await hasInvite(db, group.id, userId))) return { join: 'join' };
+  if (mode === 'request') return { join: (await hasAskedToJoin(db, group.id, userId)) ? 'requested' : 'ask' };
+  return null;
 }
 
 // Groups made before join codes existed get one the first time a member opens them,
@@ -455,14 +469,13 @@ export async function handleGetGroupData(base44: any, user: any, body: any) {
   // Not a member (e.g. opening an invite link before joining): names and pictures only,
   // no reading, XP or streaks, and none of that is even read from the database.
   if (!isGroupMember(group, user?.id)) {
-    if (!(await canPreview(db, group, user?.id, body?.code))) {
-      return { status: 403, body: { error: 'This group is private', private: true } };
-    }
+    const access = await previewAccess(db, group, user?.id, body?.code);
+    if (!access) return { status: 403, body: { error: 'This group is private', private: true } };
     const rows = await rowsWhereIn(db, 'User', 'id', memberIds);
     const members = memberIds.map((id) => rows.find((u: any) => u.id === id)).filter(Boolean).map(publicMember);
     return {
       status: 200,
-      body: { ...(body?.summary ? { format: 'summary-1', milestones: [] } : { graceDays: [] }), preview: true, group: publicGroup(group), members, logs: [] },
+      body: { ...(body?.summary ? { format: 'summary-1', milestones: [] } : { graceDays: [] }), preview: true, join: access.join, group: publicGroup(group), members, logs: [] },
     };
   }
   if (!group.joinCode) {

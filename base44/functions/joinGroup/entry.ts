@@ -3,7 +3,8 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.23';
 // Joins a group by its code (typed on the Friends tab) or by its id (an invite link, an invite
 // notification, or a group found in search). Private groups (the default) only let someone in
 // with the code (invite links carry it) or a pending invite from a member; groups listed as
-// open let anyone in. getGroupData uses the same rule for who may preview a group.
+// open let anyone in; in ask-to-join groups it sends the leader a request instead
+// (answerJoinRequest approves it). getGroupData uses the same rule for who may preview a group.
 
 const LISTED_MODES = ['open', 'request'];
 export const joinModeOf = (g: any) => (LISTED_MODES.includes(g?.joinMode) ? g.joinMode : 'private');
@@ -14,6 +15,26 @@ const isMember = (g: any, userId: string) => g?.ownerId === userId || (g?.member
 export async function hasInvite(db: any, groupId: string, userId: string) {
   const rows = await db.Notification.filter({ userId, type: 'group_invite', relatedId: groupId }, '-created_date', 1);
   return (rows ?? []).some((n: any) => n?.userId === userId && n?.relatedId === groupId && n?.type === 'group_invite');
+}
+
+/** The request someone sent to join a group that the leader hasn't answered yet, if any. */
+export async function pendingRequest(db: any, groupId: string, userId: string) {
+  const rows = await db.Notification.filter({ type: 'group_join_request', relatedId: groupId }, '-created_date', 500);
+  return (rows ?? []).find((n: any) => n?.relatedId === groupId && n?.payload?.requesterId === userId && !n?.payload?.answer) ?? null;
+}
+
+async function askToJoin(db: any, group: any, user: any) {
+  if (await pendingRequest(db, group.id, user.id)) return;
+  const name = user.displayName || user.full_name || 'Someone';
+  await db.Notification.create({
+    userId: group.ownerId,
+    type: 'group_join_request',
+    message: `${name} asked to join "${group.name}"`,
+    relatedId: group.id,
+    isRead: false,
+    createdAt: new Date().toISOString(),
+    payload: { requesterId: user.id, requesterName: name, groupName: group.name },
+  });
 }
 
 export async function handleJoinGroup(base44: any, user: any, body: any) {
@@ -31,6 +52,10 @@ export async function handleJoinGroup(base44: any, user: any, body: any) {
 
   if (!isMember(group, user.id)) {
     const allowed = codeMatches(group, code) || joinModeOf(group) === 'open' || (await hasInvite(db, group.id, user.id));
+    if (!allowed && joinModeOf(group) === 'request') {
+      await askToJoin(db, group, user);
+      return { status: 202, body: { requested: true, group: { id: group.id } } };
+    }
     if (!allowed) {
       return { status: 403, body: { error: 'This group is private. Ask a member for an invite link.', private: true } };
     }

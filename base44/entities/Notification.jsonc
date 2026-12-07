@@ -16,7 +16,9 @@
         "high_five",
         "cheer",
         "weekly_recap",
-        "group_prayer"
+        "group_prayer",
+        "group_join_request",
+        "group_join_approved"
       ],
       "description": "Type of notification"
     },

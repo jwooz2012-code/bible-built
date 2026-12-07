@@ -18,6 +18,8 @@ const TYPE_EMOJI = {
   league_promotion: '🏆',
   weekly_recap: '🏆',
   group_prayer: '🙏',
+  group_join_request: '🙋',
+  group_join_approved: '🎉',
 };
 
 const emojiFor = (n) => (n.type === 'cheer' ? cheerKind(n.payload?.kind).emoji : TYPE_EMOJI[n.type] ?? '🔔');
@@ -64,6 +66,15 @@ function NotificationRow({ notif, onOpen, onAction, sentBack, onSendBack }) {
             <ActionButton onClick={() => onAction('declineGroup', notif)}>Decline</ActionButton>
           </div>
         )}
+        {notif.type === 'group_join_request' && !notif.payload?.answer && (
+          <div className="flex gap-2 mt-2">
+            <ActionButton primary onClick={() => onAction('approveJoin', notif)}><Check className="w-3 h-3" /> Approve</ActionButton>
+            <ActionButton onClick={() => onAction('declineJoin', notif)}>Decline</ActionButton>
+          </div>
+        )}
+        {notif.type === 'group_join_request' && notif.payload?.answer && (
+          <p className="text-xs font-semibold text-muted-foreground mt-1">{notif.payload.answer === 'approved' ? 'Approved' : 'Declined'}</p>
+        )}
         {canSendBack && (
           <div className="mt-2">
             {sentBack ? (
@@ -100,7 +111,13 @@ export default function NotificationsSheet({ open, onClose, notifications, markR
       weekly_recap: `/group-detail?id=${n.relatedId}&recap=1`, // shows the recap again, even after it was seen
       league_promotion: `/group-detail?id=${n.relatedId}`,
       group_prayer: `/group-detail?id=${n.relatedId}&board=prayer`,
+      group_join_approved: `/group-detail?id=${n.relatedId}`,
     }[n.type];
+    // A join request opens the profile of the person asking, so the leader can see who it is.
+    if (n.type === 'group_join_request') {
+      if (n.payload?.requesterId) { onClose(); navigate(`/user-detail?id=${n.payload.requesterId}`); }
+      return;
+    }
     if (target && n.relatedId) { onClose(); navigate(target); }
   };
 
@@ -146,6 +163,15 @@ export default function NotificationsSheet({ open, onClose, notifications, markR
         onClose();
         navigate(`/group-detail?id=${n.relatedId}`);
       } catch { toast.error('Could not join group'); }
+    }
+    if (action === 'approveJoin' || action === 'declineJoin') {
+      const approve = action === 'approveJoin';
+      try {
+        await base44.functions.invoke('answerJoinRequest', { notificationId: n.id, approve });
+        patch?.(n.id, { isRead: true, payload: { ...(n.payload ?? {}), answer: approve ? 'approved' : 'declined' } });
+        toast.success(approve ? `${n.payload?.requesterName ?? 'They'} joined the group` : 'Request declined');
+        onChange?.();
+      } catch { toast.error('Could not answer the request. Try again.'); }
     }
     if (action === 'declineGroup') {
       remove(n.id);

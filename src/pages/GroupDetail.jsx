@@ -113,9 +113,26 @@ function LeaderRow({ rank, member, stat, unit, isMe, canCheer, onViewProfile }) 
 }
 
 /** What someone outside the group sees: who's in it, and that joining shows the rest. */
-function GroupPreview({ members, onViewProfile }) {
+function GroupPreview({ members, onViewProfile, join, onJoin }) {
+  const [busy, setBusy] = useState(false);
+  const run = async () => { setBusy(true); try { await onJoin(); } finally { setBusy(false); } };
   return (
     <div className="mt-5">
+      {join === 'requested' ? (
+        <div className="mb-4 rounded-2xl border border-border bg-card px-4 py-3 text-center">
+          <p className="text-sm font-semibold text-foreground">Request sent</p>
+          <p className="text-xs text-muted-foreground mt-0.5">The group leader will let you in soon.</p>
+        </div>
+      ) : (join === 'join' || join === 'ask') && (
+        <button
+          onClick={run}
+          disabled={busy}
+          className="mb-4 w-full h-12 rounded-2xl text-sm font-bold text-white disabled:opacity-60"
+          style={{ background: 'linear-gradient(135deg,#16A34A,#22C55E)' }}
+        >
+          {busy ? '…' : join === 'ask' ? 'Ask to Join' : 'Join Group'}
+        </button>
+      )}
       <div className="rounded-2xl border border-border bg-card overflow-hidden">
         {members.map((m) => {
           const name = m.displayName || m.full_name || 'Member';
@@ -209,12 +226,33 @@ export default function GroupDetail() {
     if (!shouldAutoJoin || !groupId || !user?.id || !group) return;
     const alreadyMember = (group.memberIds ?? []).includes(user.id);
     if (alreadyMember) return;
-    base44.functions.invoke('joinGroup', { groupId, ...(inviteCode ? { code: inviteCode } : {}) }).then(() => {
+    // Only links that can let someone straight in (a code, an invite or an open group) join here;
+    // in an ask-to-join group the preview's button sends the request instead.
+    if (groupData?.preview && groupData.join && groupData.join !== 'join') return;
+    base44.functions.invoke('joinGroup', { groupId, ...(inviteCode ? { code: inviteCode } : {}) }).then((res) => {
+      if (res.data?.requested) return;
       updateUser({ groupIds: [...(user.groupIds ?? []), groupId] });
       toast.success('You joined the group!');
       load(); // reload via the new combined function
     }).catch(() => toast.error('Could not join this group. Ask a member for a new invite link.'));
   }, [shouldAutoJoin, groupId, user?.id, group]);
+
+  // The button on a group's preview: joins, or asks the leader in an ask-to-join group.
+  const joinFromPreview = async () => {
+    try {
+      const res = await base44.functions.invoke('joinGroup', { groupId, ...(inviteCode ? { code: inviteCode } : {}) });
+      if (res.data?.requested) {
+        queryClient.setQueryData(groupDataKey(groupId), (d) => (d ? { ...d, join: 'requested' } : d));
+        toast.success('Request sent to the group leader');
+        return;
+      }
+      updateUser({ groupIds: [...new Set([...(user?.groupIds ?? []), groupId])] });
+      toast.success('You joined the group!');
+      await load();
+    } catch {
+      toast.error('Could not join this group. Try again.');
+    }
+  };
 
   const loadFriends = useCallback(async () => {
     if (!user?.id) return;
@@ -501,7 +539,7 @@ export default function GroupDetail() {
         )}
 
         {preview ? (
-          <GroupPreview members={members} onViewProfile={(id) => navigate(`/user-detail?id=${id}`)} />
+          <GroupPreview members={members} onViewProfile={(id) => navigate(`/user-detail?id=${id}`)} join={groupData?.join} onJoin={joinFromPreview} />
         ) : (
         <>
         {recap && (
