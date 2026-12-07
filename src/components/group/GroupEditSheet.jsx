@@ -5,9 +5,16 @@ import { base44 } from '@/api/base44Client';
 import { toast } from 'sonner';
 import { useTheme } from '@/components/ThemeProvider';
 
+const JOIN_MODES = [
+  { value: 'private', label: 'Private', hint: 'Only people with your invite link or join code' },
+  { value: 'request', label: 'Ask to join', hint: 'Shows in group search; you approve each person' },
+  { value: 'open', label: 'Open', hint: 'Shows in group search; anyone can join' },
+];
+
 export default function GroupEditSheet({ group, onClose, onSaved }) {
   const { energyMode } = useTheme();
   const [name, setName] = useState(group.name ?? '');
+  const [joinMode, setJoinMode] = useState(JOIN_MODES.some((m) => m.value === group.joinMode) ? group.joinMode : 'private');
   const [avatarUrl, setAvatarUrl] = useState(group.avatarUrl ?? '');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -31,12 +38,15 @@ export default function GroupEditSheet({ group, onClose, onSaved }) {
     if (!name.trim()) return;
     setSaving(true);
     try {
-      const updated = await base44.entities.Group.update(group.id, {
+      // Who can join is only sent when it changed, so saving a name or photo never depends on it.
+      const currentMode = JOIN_MODES.some((m) => m.value === group.joinMode) ? group.joinMode : 'private';
+      await base44.entities.Group.update(group.id, {
         name: name.trim(),
         avatarUrl: avatarUrl || null,
+        ...(joinMode !== currentMode ? { joinMode } : {}),
       });
       toast.success('Group updated!');
-      onSaved({ ...group, name: name.trim(), avatarUrl: avatarUrl || null });
+      onSaved({ ...group, name: name.trim(), avatarUrl: avatarUrl || null, joinMode });
       onClose();
     } catch {
       toast.error('Could not save changes');
@@ -128,6 +138,40 @@ export default function GroupEditSheet({ group, onClose, onSaved }) {
                 className="w-full h-11 px-4 rounded-xl border border-border bg-muted text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                 placeholder="Enter group name…"
               />
+            </div>
+
+            {/* Who can join */}
+            <div role="radiogroup" aria-label="Who can join">
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1.5 block">
+                Who Can Join
+              </label>
+              <div className="space-y-2">
+                {JOIN_MODES.map((m) => {
+                  const picked = joinMode === m.value;
+                  return (
+                    <button
+                      key={m.value}
+                      role="radio"
+                      aria-checked={picked}
+                      onClick={() => setJoinMode(m.value)}
+                      className="w-full text-left px-4 py-3 rounded-xl border-2 flex items-center gap-3 transition-colors"
+                      style={{ borderColor: picked ? '#22C55E' : 'hsl(var(--border))', background: picked ? 'rgba(34,197,94,0.08)' : 'hsl(var(--muted))' }}
+                    >
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-foreground">{m.label}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">{m.hint}</p>
+                      </div>
+                      <div
+                        className="w-5 h-5 rounded-full border-2 shrink-0 flex items-center justify-center"
+                        style={{ borderColor: picked ? '#22C55E' : 'hsl(var(--border))' }}
+                      >
+                        {picked && <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#22C55E' }} />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-muted-foreground mt-2">Prayer requests and reading stay visible to members only.</p>
             </div>
 
             {/* Save */}

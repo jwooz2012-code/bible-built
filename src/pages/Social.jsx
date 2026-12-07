@@ -4,7 +4,7 @@ import WeeklyRecapCard from '@/components/social/WeeklyRecapCard';
 import NotificationsBell from '@/components/notifications/NotificationsBell';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useFriendsPage, friendStreak } from '@/components/social/useFriendsPage';
-import { Users, UserPlus, Search, Plus, X, Check, ChevronRight, RefreshCw, Sparkles, Copy, CheckCheck } from 'lucide-react';
+import { Users, Plus, X, Check, ChevronRight, RefreshCw, Sparkles, Copy, CheckCheck } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { base44 } from '@/api/base44Client';
 import { AvatarDisplay } from '@/components/profile/AvatarPicker';
@@ -19,6 +19,8 @@ import { readOnDay, latestBookByUser } from '@/components/community/buildFeed';
 import { boardHasNew } from '@/components/group/boardSeen';
 import { useQueryClient } from '@tanstack/react-query';
 import { prefetchGroupData } from '@/components/group/useGroupData';
+import FindFriends from '@/components/social/FindFriends';
+import FindGroups from '@/components/social/FindGroups';
 
 // ── Friend Card with Dynamic Streak ────────────────────────────
 function FriendCard({ friend, index, readToday, book, streak }) {
@@ -137,18 +139,13 @@ export default function Social() {
   const feedMilestones = pageData?.format === 'summary-1' ? (pageData.milestones ?? []) : null;
   const refetchPage = page.refetch;
   const refresh = useCallback(() => refetchPage(), [refetchPage]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState([]);
-  const [searching, setSearching] = useState(false);
 
   // Groups state (null until the first load)
   const groups = pageData?.groups ?? null;
   const groupList = groups ?? [];
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
-  const [joinGroupId, setJoinGroupId] = useState('');
   const [creatingGroup, setCreatingGroup] = useState(false);
-  const [joiningGroup, setJoiningGroup] = useState(false);
   const [copiedGroupId, setCopiedGroupId] = useState(null);
 
   const [refreshing, setRefreshing] = useState(false);
@@ -174,34 +171,7 @@ export default function Social() {
   useEffect(() => { loadRecap(); }, [loadRecap]);
 
 
-  // ── Search ─────────────────────────────────────────────────
-  useEffect(() => {
-    if (searchQuery.trim().length < 2) { setSearchResults([]); return; }
-    const t = setTimeout(async () => {
-      setSearching(true);
-      const res = await base44.functions.invoke('searchUsers', { query: searchQuery });
-      setSearchResults(res.data?.users ?? []);
-      setSearching(false);
-    }, 400);
-    return () => clearTimeout(t);
-  }, [searchQuery]);
-
   // ── Actions ────────────────────────────────────────────────
-  const sendRequest = async (targetUserId) => {
-    try {
-      await base44.functions.invoke('sendFriendRequest', { targetUserId });
-      toast.success('Friend request sent!');
-    } catch (err) {
-      const status = err?.response?.status;
-      if (status === 409) {
-        toast('Already friends or request pending');
-      } else {
-        toast.error('Could not send request. Try again.');
-      }
-    }
-    setSearchResults(prev => prev.filter(u => u.id !== targetUserId));
-  };
-
   const acceptRequest = async (friendship) => {
     await base44.functions.invoke('acceptFriendRequest', { friendshipId: friendship.id });
     triggerHaptic();
@@ -241,25 +211,6 @@ export default function Social() {
     }
   };
 
-  const handleJoinGroup = async () => {
-    if (!joinGroupId.trim()) return;
-    setJoiningGroup(true);
-    const code = joinGroupId.trim().toUpperCase();
-    try {
-      const res = await base44.functions.invoke('joinGroup', { joinCode: code });
-      const joinedId = res.data?.group?.id ?? code;
-      updateUser({ groupIds: [...(user.groupIds ?? []), joinedId] });
-      toast.success('Joined group!');
-      setJoinGroupId('');
-      refresh();
-    } catch (err) {
-      const status = err?.response?.status ?? err?.status;
-      toast.error(status === 404 ? 'No group found with that code' : 'Could not join the group. Try again.');
-    } finally {
-      setJoiningGroup(false);
-    }
-  };
-
   // ── Tab content ────────────────────────────────────────────
   const todayKey = getDateKey();
   const readToday = readOnDay(feedLogs, todayKey);
@@ -270,36 +221,7 @@ export default function Social() {
       {/* Search */}
       <div>
         <SectionHeader title="Find Friends" />
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Search by name…"
-            className="w-full h-10 pl-9 pr-4 rounded-xl border border-border bg-muted text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          />
-        </div>
-        {searchResults.length > 0 && (
-          <div className="mt-2 rounded-xl border border-border bg-card overflow-hidden">
-            {searchResults.map(u => (
-              <div key={u.id} className="flex items-center gap-3 px-4 py-3 border-b border-border last:border-0">
-                <AvatarDisplay initials={(u.displayName || u.full_name || u.email || '?')[0].toUpperCase()} avatarData={u} size={32} />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-foreground truncate">{u.displayName || u.full_name || 'Member'}</p>
-                </div>
-                <button
-                  onClick={() => sendRequest(u.id)}
-                  className="h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1"
-                  style={{ background: 'rgba(34,197,94,0.12)', color: '#16A34A' }}
-                >
-                  <UserPlus className="w-3.5 h-3.5" /> Add
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-        {searching && <p className="text-xs text-muted-foreground mt-2 text-center">Searching…</p>}
+        <FindFriends userId={user?.id} onFriendsChanged={refresh} />
       </div>
 
       {/* Pending */}
@@ -366,8 +288,16 @@ export default function Social() {
     </div>
   );
 
+  const findGroups = (
+    <div>
+      <SectionHeader title="Find a Group" />
+      <FindGroups userId={user?.id} onJoined={refresh} />
+    </div>
+  );
+
   const renderGroups = () => (
     <div className="space-y-5">
+      {groups !== null && groupList.length === 0 && findGroups}
       {groups !== null && groupList.length === 0 && !showCreateGroup && (
         <div className="rounded-2xl border border-dashed border-border bg-card p-6 flex flex-col items-center gap-2 mb-1">
           <span className="text-3xl">✨</span>
@@ -526,27 +456,8 @@ export default function Social() {
         )}
       </div>
 
-      {/* Join */}
-      <div>
-        <SectionHeader title="Join a Group" />
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={joinGroupId}
-            onChange={e => setJoinGroupId(e.target.value)}
-            placeholder="Enter 6-letter join code…"
-            className="flex-1 h-10 px-3 rounded-xl border border-border bg-muted text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          />
-          <button
-            onClick={handleJoinGroup}
-            disabled={joiningGroup || !joinGroupId.trim()}
-            className="h-10 px-4 rounded-xl text-sm font-semibold disabled:opacity-50"
-            style={{ background: 'rgba(34,197,94,0.12)', color: '#16A34A' }}
-          >
-            {joiningGroup ? '…' : 'Join'}
-          </button>
-        </div>
-      </div>
+      {/* Find (below your groups once you have some) */}
+      {groupList.length > 0 && findGroups}
     </div>
   );
 

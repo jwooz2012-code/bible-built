@@ -27,6 +27,16 @@
       "type": "string",
       "description": "Short 6-character code for joining the group"
     },
+    "joinMode": {
+      "type": "string",
+      "enum": [
+        "private",
+        "request",
+        "open"
+      ],
+      "default": "private",
+      "description": "Who can join: private (invite link or code only), request (shown in group search; the leader approves) or open (shown in group search; anyone can join)"
+    },
     "communityGoal": {
       "type": "string",
       "description": "Description of the community goal (e.g. Read 1,000 chapters together this month)"
@@ -61,6 +71,8 @@
     "delete": {
       "data.ownerId": "{{user.id}}"
     },
-    "read": true
+    "read": {
+      "data.ownerId": "{{user.id}}"
+    }
   }
 }

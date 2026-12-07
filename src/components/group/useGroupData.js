@@ -26,10 +26,11 @@ function readerDates() {
   return { today: getDateKey(), weekStart: getDateKey(sunday) };
 }
 
-async function fetchGroupData(groupId) {
+async function fetchGroupData(groupId, code) {
   // `summary` asks for per-member totals and recent reading instead of full histories.
   // A server that doesn't know it yet answers the old way, and the page handles both.
-  const res = await base44.functions.invoke('getGroupData', { groupId, summary: true, ...readerDates() });
+  // `code` (from an invite link) lets someone outside a private group see who's in it.
+  const res = await base44.functions.invoke('getGroupData', { groupId, summary: true, ...readerDates(), ...(code ? { code } : {}) });
   return res.data ?? {};
 }
 
@@ -80,6 +81,8 @@ function save(userId, groupId, data) {
 const statusOf = (err) => err?.status ?? err?.response?.status;
 const isTemporary = (err) => { const s = statusOf(err); return s === undefined || s === 429 || s >= 500; };
 const retryOnce = (count, err) => count < 1 && isTemporary(err);
+/** True when the group is private and this person has no invite or code for it. */
+export const isPrivateGroupError = (err) => statusOf(err) === 403;
 const retryPause = () => 1500 + Math.random() * 1000;
 
 /** True when the reply has per-member stats and only recent reading (see getGroupData). */
@@ -91,10 +94,10 @@ export const isSummary = (data) => data?.format === 'summary-1';
  * the group gets `preview: true` with names and pictures only. `saved: true` marks the
  * device's copy, shown while fresh data loads.
  */
-export function useGroupData(groupId, userId) {
+export function useGroupData(groupId, userId, code) {
   const query = useQuery({
     queryKey: groupDataKey(groupId),
-    queryFn: () => fetchGroupData(groupId),
+    queryFn: () => fetchGroupData(groupId, code),
     enabled: !!groupId,
     staleTime: FRESH_MS,
     gcTime: KEEP_MS,

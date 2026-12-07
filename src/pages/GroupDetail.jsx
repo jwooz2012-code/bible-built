@@ -17,7 +17,7 @@ import WeeklyRecapCard from '@/components/social/WeeklyRecapCard';
 import GroupBoards from '@/components/group/GroupBoards';
 import GroupSectionTabs from '@/components/group/GroupSectionTabs';
 import { boardHasNew } from '@/components/group/boardSeen';
-import { useGroupData, groupDataKey, myGroupsKey, isSummary } from '@/components/group/useGroupData';
+import { useGroupData, groupDataKey, myGroupsKey, isSummary, isPrivateGroupError } from '@/components/group/useGroupData';
 
 // The section each group last had open, remembered on this device.
 const SECTIONS = ['leaders', 'takeaway', 'prayer', 'activity'];
@@ -50,7 +50,7 @@ function GroupHeaderShell({ name, avatarUrl, memberCount, onBack, children }) {
             <h1 className="text-xl font-bold text-foreground truncate">{name}</h1>
             {memberCount != null
               ? <p className="text-xs text-muted-foreground">👥 {memberCount} members</p>
-              : <div className="h-3 w-20 mt-1 rounded bg-muted animate-pulse" />}
+              : memberCount === undefined && <div className="h-3 w-20 mt-1 rounded bg-muted animate-pulse" />}
           </div>
         </div>
         {children}
@@ -113,9 +113,26 @@ function LeaderRow({ rank, member, stat, unit, isMe, canCheer, onViewProfile }) 
 }
 
 /** What someone outside the group sees: who's in it, and that joining shows the rest. */
-function GroupPreview({ members, onViewProfile }) {
+function GroupPreview({ members, onViewProfile, join, onJoin }) {
+  const [busy, setBusy] = useState(false);
+  const run = async () => { setBusy(true); try { await onJoin(); } finally { setBusy(false); } };
   return (
     <div className="mt-5">
+      {join === 'requested' ? (
+        <div className="mb-4 rounded-2xl border border-border bg-card px-4 py-3 text-center">
+          <p className="text-sm font-semibold text-foreground">Request sent</p>
+          <p className="text-xs text-muted-foreground mt-0.5">The group leader will let you in soon.</p>
+        </div>
+      ) : (join === 'join' || join === 'ask') && (
+        <button
+          onClick={run}
+          disabled={busy}
+          className="mb-4 w-full h-12 rounded-2xl text-sm font-bold text-white disabled:opacity-60"
+          style={{ background: 'linear-gradient(135deg,#16A34A,#22C55E)' }}
+        >
+          {busy ? '…' : join === 'ask' ? 'Ask to Join' : 'Join Group'}
+        </button>
+      )}
       <div className="rounded-2xl border border-border bg-card overflow-hidden">
         {members.map((m) => {
           const name = m.displayName || m.full_name || 'Member';
@@ -142,6 +159,7 @@ export default function GroupDetail() {
   const groupId = params.get('id');
   const groupName = params.get('name') ?? 'Group';
   const shouldAutoJoin = params.get('join') === 'true';
+  const inviteCode = params.get('code') ?? undefined; // invite links carry the group's code
   const openBoard = params.get('board');
   // A link to a board (e.g. from a prayer notification) opens it; otherwise the last section viewed here.
   const [section, setSection] = useState(() => {
@@ -153,7 +171,7 @@ export default function GroupDetail() {
 
   const queryClient = useQueryClient();
   // Remembered between visits: a group opened in the last few minutes shows instantly and refreshes quietly.
-  const { data: groupData, isLoading: loading, isError: loadFailed, refetch } = useGroupData(groupId, user?.id);
+  const { data: groupData, isLoading: loading, isError: loadFailed, error: loadError, refetch } = useGroupData(groupId, user?.id, inviteCode);
   const group = groupData?.group ?? null;
   const members = useMemo(() => groupData?.members ?? [], [groupData]);
   const allLogs = useMemo(() => groupData?.logs ?? [], [groupData]);
@@ -208,12 +226,33 @@ export default function GroupDetail() {
     if (!shouldAutoJoin || !groupId || !user?.id || !group) return;
     const alreadyMember = (group.memberIds ?? []).includes(user.id);
     if (alreadyMember) return;
-    base44.functions.invoke('joinGroup', { groupId }).then(() => {
+    // Only links that can let someone straight in (a code, an invite or an open group) join here;
+    // in an ask-to-join group the preview's button sends the request instead.
+    if (groupData?.preview && groupData.join && groupData.join !== 'join') return;
+    base44.functions.invoke('joinGroup', { groupId, ...(inviteCode ? { code: inviteCode } : {}) }).then((res) => {
+      if (res.data?.requested) return;
       updateUser({ groupIds: [...(user.groupIds ?? []), groupId] });
       toast.success('You joined the group!');
       load(); // reload via the new combined function
-    });
+    }).catch(() => toast.error('Could not join this group. Ask a member for a new invite link.'));
   }, [shouldAutoJoin, groupId, user?.id, group]);
+
+  // The button on a group's preview: joins, or asks the leader in an ask-to-join group.
+  const joinFromPreview = async () => {
+    try {
+      const res = await base44.functions.invoke('joinGroup', { groupId, ...(inviteCode ? { code: inviteCode } : {}) });
+      if (res.data?.requested) {
+        queryClient.setQueryData(groupDataKey(groupId), (d) => (d ? { ...d, join: 'requested' } : d));
+        toast.success('Request sent to the group leader');
+        return;
+      }
+      updateUser({ groupIds: [...new Set([...(user?.groupIds ?? []), groupId])] });
+      toast.success('You joined the group!');
+      await load();
+    } catch {
+      toast.error('Could not join this group. Try again.');
+    }
+  };
 
   const loadFriends = useCallback(async () => {
     if (!user?.id) return;
@@ -273,7 +312,8 @@ export default function GroupDetail() {
     chapters: { label: 'Chapters', icon: BookOpen, stat: r => r.weekChapters, unit: () => 'this week' },
   };
 
-  const inviteLink = `${window.location.origin}/group-detail?id=${groupId}&join=true`;
+  // The code lets whoever opens the link see and join this private group.
+  const inviteLink = `${window.location.origin}/group-detail?id=${groupId}&join=true${group?.joinCode ? `&code=${encodeURIComponent(group.joinCode)}` : ''}`;
 
   const shareInvite = async () => {
     const shareData = {
@@ -349,10 +389,18 @@ export default function GroupDetail() {
       <GroupHeaderShell
         name={listed?.name ?? groupName}
         avatarUrl={listed?.avatarUrl}
-        memberCount={listed ? (listed.memberIds ?? []).length : null}
+        memberCount={listed ? (listed.memberIds ?? []).length : isPrivateGroupError(loadError) ? null : undefined}
         onBack={() => navigate(-1)}
       >
-        {loading ? <GroupSkeleton /> : (
+        {loading ? <GroupSkeleton /> : isPrivateGroupError(loadError) ? (
+          <div className="mt-8 rounded-2xl border border-border bg-card py-8 px-6 flex flex-col items-center gap-3 text-center">
+            <p className="text-sm font-semibold text-foreground">This group is private</p>
+            <p className="text-xs text-muted-foreground">
+              Ask a member to send you an invite link, or enter the group's join code on the Friends tab.
+            </p>
+            <button onClick={() => navigate('/social')} className="h-9 px-5 rounded-xl text-sm font-semibold bg-muted text-foreground">Go to Friends</button>
+          </div>
+        ) : (
           <div className="mt-8 rounded-2xl border border-border bg-card py-8 px-6 flex flex-col items-center gap-3 text-center">
             <p className="text-sm font-semibold text-foreground">Couldn't load this group</p>
             <p className="text-xs text-muted-foreground">Check your connection and try again.</p>
@@ -491,7 +539,7 @@ export default function GroupDetail() {
         )}
 
         {preview ? (
-          <GroupPreview members={members} onViewProfile={(id) => navigate(`/user-detail?id=${id}`)} />
+          <GroupPreview members={members} onViewProfile={(id) => navigate(`/user-detail?id=${id}`)} join={groupData?.join} onJoin={joinFromPreview} />
         ) : (
         <>
         {recap && (
