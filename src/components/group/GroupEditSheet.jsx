@@ -38,10 +38,12 @@ export default function GroupEditSheet({ group, onClose, onSaved }) {
     if (!name.trim()) return;
     setSaving(true);
     try {
+      // Who can join is only sent when it changed, so saving a name or photo never depends on it.
+      const currentMode = JOIN_MODES.some((m) => m.value === group.joinMode) ? group.joinMode : 'private';
       await base44.entities.Group.update(group.id, {
         name: name.trim(),
         avatarUrl: avatarUrl || null,
-        joinMode,
+        ...(joinMode !== currentMode ? { joinMode } : {}),
       });
       toast.success('Group updated!');
       onSaved({ ...group, name: name.trim(), avatarUrl: avatarUrl || null, joinMode });

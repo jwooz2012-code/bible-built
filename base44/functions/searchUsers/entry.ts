@@ -13,7 +13,6 @@ const MAX_SUGGESTIONS = 12;
 const FAST_LIMIT = 500; // name matches asked of the database in one go
 const PAGE = 5000; // users read per page when the database can't match names itself
 const MAX_PAGES = 40;
-const PROFILE_FIELDS = ['id', 'full_name', 'displayName', 'email', 'avatarType', 'avatarPhotoUrl', 'avatarEmoji', 'avatarDefaultId', 'created_date'];
 
 // A name to show for someone who never set one: the part of their email before the @
 // (as cheer notifications already do). The email itself is never sent to anyone.
@@ -68,7 +67,7 @@ async function askDatabase(db: any, namePattern: string, q: string) {
   const re = { $regex: namePattern, $options: 'i' };
   const rows: any[] = await readWithRetry(() => db.User.filter(
     { $or: [{ full_name: re }, { displayName: re }, { email: { $regex: `^${escapeRegex(q)}`, $options: 'i' } }] },
-    '-created_date', FAST_LIMIT, 0, PROFILE_FIELDS,
+    '-created_date', FAST_LIMIT,
   ));
   if (!Array.isArray(rows)) return null;
   // Every row must really contain what was typed, or the database ignored the question.
@@ -86,7 +85,7 @@ async function askDatabase(db: any, namePattern: string, q: string) {
  */
 export async function candidates(db: any, q: string) {
   if (q.includes('@')) {
-    const byEmail: any[] = await readWithRetry(() => db.User.filter({ email: q }, '-created_date', 5, 0, PROFILE_FIELDS));
+    const byEmail: any[] = await readWithRetry(() => db.User.filter({ email: q }, '-created_date', 5));
     const exact = (byEmail ?? []).filter((u: any) => String(u?.email ?? '').trim().toLowerCase() === q);
     if (exact.length) return { rows: exact, how: 'email' };
   }
@@ -104,8 +103,12 @@ export async function candidates(db: any, q: string) {
     /* read everyone below */
   }
   const all: any[] = [];
+  let firstOfLastPage = '';
   for (let page = 0; page < MAX_PAGES; page++) {
-    const rows: any[] = await readWithRetry(() => db.User.list('-created_date', PAGE, page * PAGE, PROFILE_FIELDS));
+    const rows: any[] = await readWithRetry(() => db.User.list('-created_date', PAGE, page * PAGE));
+    // A database that ignores paging sends the same page again: stop rather than re-read it.
+    if (rows?.length && rows[0]?.id === firstOfLastPage) break;
+    firstOfLastPage = rows?.[0]?.id ?? '';
     all.push(...(rows ?? []));
     if (!rows || rows.length < PAGE) break;
   }
@@ -163,7 +166,7 @@ async function suggestions(db: any, me: string, s: Map<string, any>) {
   }
   const ids = [...shared.keys()];
   if (!ids.length) return [];
-  const rows: any[] = await readWithRetry(() => db.User.filter({ id: { $in: ids.slice(0, 500) } }, '-created_date', 500, 0, PROFILE_FIELDS));
+  const rows: any[] = await readWithRetry(() => db.User.filter({ id: { $in: ids.slice(0, 500) } }, '-created_date', 500));
   return (rows ?? [])
     .filter((u: any) => shared.has(u?.id))
     .map((u: any) => ({ ...withStanding(u, s), sharedGroups: shared.get(u.id) }))

@@ -452,7 +452,9 @@ async function giveJoinCode(db: any, group: any) {
     const taken: any[] = await readWithRetry(() => db.Group.filter({ joinCode: code }, '-created_date', 1));
     if ((taken ?? []).some((g: any) => g?.joinCode === code)) continue;
     await db.Group.update(group.id, { joinCode: code });
-    return code;
+    // Two members opening the group at once could each save a code: use whichever was kept.
+    const [saved]: any[] = await readWithRetry(() => db.Group.filter({ id: group.id }));
+    return saved?.joinCode || code;
   }
   return undefined;
 }
