@@ -17,7 +17,7 @@ import WeeklyRecapCard from '@/components/social/WeeklyRecapCard';
 import GroupBoards from '@/components/group/GroupBoards';
 import GroupSectionTabs from '@/components/group/GroupSectionTabs';
 import { boardHasNew } from '@/components/group/boardSeen';
-import { useGroupData, groupDataKey, myGroupsKey, isSummary } from '@/components/group/useGroupData';
+import { useGroupData, groupDataKey, myGroupsKey, isSummary, isPrivateGroupError } from '@/components/group/useGroupData';
 
 // The section each group last had open, remembered on this device.
 const SECTIONS = ['leaders', 'takeaway', 'prayer', 'activity'];
@@ -50,7 +50,7 @@ function GroupHeaderShell({ name, avatarUrl, memberCount, onBack, children }) {
             <h1 className="text-xl font-bold text-foreground truncate">{name}</h1>
             {memberCount != null
               ? <p className="text-xs text-muted-foreground">👥 {memberCount} members</p>
-              : <div className="h-3 w-20 mt-1 rounded bg-muted animate-pulse" />}
+              : memberCount === undefined && <div className="h-3 w-20 mt-1 rounded bg-muted animate-pulse" />}
           </div>
         </div>
         {children}
@@ -142,6 +142,7 @@ export default function GroupDetail() {
   const groupId = params.get('id');
   const groupName = params.get('name') ?? 'Group';
   const shouldAutoJoin = params.get('join') === 'true';
+  const inviteCode = params.get('code') ?? undefined; // invite links carry the group's code
   const openBoard = params.get('board');
   // A link to a board (e.g. from a prayer notification) opens it; otherwise the last section viewed here.
   const [section, setSection] = useState(() => {
@@ -153,7 +154,7 @@ export default function GroupDetail() {
 
   const queryClient = useQueryClient();
   // Remembered between visits: a group opened in the last few minutes shows instantly and refreshes quietly.
-  const { data: groupData, isLoading: loading, isError: loadFailed, refetch } = useGroupData(groupId, user?.id);
+  const { data: groupData, isLoading: loading, isError: loadFailed, error: loadError, refetch } = useGroupData(groupId, user?.id, inviteCode);
   const group = groupData?.group ?? null;
   const members = useMemo(() => groupData?.members ?? [], [groupData]);
   const allLogs = useMemo(() => groupData?.logs ?? [], [groupData]);
@@ -208,11 +209,11 @@ export default function GroupDetail() {
     if (!shouldAutoJoin || !groupId || !user?.id || !group) return;
     const alreadyMember = (group.memberIds ?? []).includes(user.id);
     if (alreadyMember) return;
-    base44.functions.invoke('joinGroup', { groupId }).then(() => {
+    base44.functions.invoke('joinGroup', { groupId, ...(inviteCode ? { code: inviteCode } : {}) }).then(() => {
       updateUser({ groupIds: [...(user.groupIds ?? []), groupId] });
       toast.success('You joined the group!');
       load(); // reload via the new combined function
-    });
+    }).catch(() => toast.error('Could not join this group. Ask a member for a new invite link.'));
   }, [shouldAutoJoin, groupId, user?.id, group]);
 
   const loadFriends = useCallback(async () => {
@@ -273,7 +274,8 @@ export default function GroupDetail() {
     chapters: { label: 'Chapters', icon: BookOpen, stat: r => r.weekChapters, unit: () => 'this week' },
   };
 
-  const inviteLink = `${window.location.origin}/group-detail?id=${groupId}&join=true`;
+  // The code lets whoever opens the link see and join this private group.
+  const inviteLink = `${window.location.origin}/group-detail?id=${groupId}&join=true${group?.joinCode ? `&code=${encodeURIComponent(group.joinCode)}` : ''}`;
 
   const shareInvite = async () => {
     const shareData = {
@@ -349,10 +351,18 @@ export default function GroupDetail() {
       <GroupHeaderShell
         name={listed?.name ?? groupName}
         avatarUrl={listed?.avatarUrl}
-        memberCount={listed ? (listed.memberIds ?? []).length : null}
+        memberCount={listed ? (listed.memberIds ?? []).length : isPrivateGroupError(loadError) ? null : undefined}
         onBack={() => navigate(-1)}
       >
-        {loading ? <GroupSkeleton /> : (
+        {loading ? <GroupSkeleton /> : isPrivateGroupError(loadError) ? (
+          <div className="mt-8 rounded-2xl border border-border bg-card py-8 px-6 flex flex-col items-center gap-3 text-center">
+            <p className="text-sm font-semibold text-foreground">This group is private</p>
+            <p className="text-xs text-muted-foreground">
+              Ask a member to send you an invite link, or enter the group's join code on the Friends tab.
+            </p>
+            <button onClick={() => navigate('/social')} className="h-9 px-5 rounded-xl text-sm font-semibold bg-muted text-foreground">Go to Friends</button>
+          </div>
+        ) : (
           <div className="mt-8 rounded-2xl border border-border bg-card py-8 px-6 flex flex-col items-center gap-3 text-center">
             <p className="text-sm font-semibold text-foreground">Couldn't load this group</p>
             <p className="text-xs text-muted-foreground">Check your connection and try again.</p>

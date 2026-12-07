@@ -5,7 +5,8 @@ import { getDateKey } from '@/components/bible/utils/dateUtils';
 import { ArrowLeft, Flame, BookOpen, Zap, Gem, Star, Trophy, Lock, UserMinus } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { myGroupsKey } from '@/components/group/useGroupData';
 import { computeBadgeState } from '@/components/badges/badgeEngine';
 import { artifacts as artifactCatalog, ARTIFACT_RARITY_COLORS, ARTIFACT_RARITY_LABELS } from '@/data/artifactCatalog';
 import { AvatarDisplay } from '@/components/profile/AvatarPicker';
@@ -111,6 +112,7 @@ export default function UserDetail() {
 
   const isGroupOwner = ownerGroup?.ownerId === currentUser?.id;
 
+  const queryClient = useQueryClient();
   // Cheering is open to friends and fellow group members (the server double-checks).
   const { data: canCheer = false } = useQuery({
     queryKey: ['canCheer', currentUser?.id, userId],
@@ -120,7 +122,12 @@ export default function UserDetail() {
         base44.entities.Friendship.filter({ user1Id: userId, user2Id: currentUser.id, status: 'accepted' }),
       ]);
       if (a.length + b.length > 0) return true;
-      const groups = await base44.entities.Group.filter({}, '-created_date', 1000);
+      // Groups are only readable by their owners, so use the groups this app already loaded:
+      // the Friends page's list of your groups, and any group pages you've opened.
+      const groups = [
+        ...(queryClient.getQueryData(myGroupsKey(currentUser.id)) ?? []),
+        ...queryClient.getQueriesData({ queryKey: ['groupData'] }).map(([, d]) => d?.group),
+      ].filter(Boolean);
       const inGroup = (g, id) => g.ownerId === id || (g.memberIds ?? []).includes(id);
       return groups.some((g) => inGroup(g, currentUser.id) && inGroup(g, userId));
     },

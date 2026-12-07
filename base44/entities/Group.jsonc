@@ -61,6 +61,8 @@
     "delete": {
       "data.ownerId": "{{user.id}}"
     },
-    "read": true
+    "read": {
+      "data.ownerId": "{{user.id}}"
+    }
   }
 }

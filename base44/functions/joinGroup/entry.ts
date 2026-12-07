@@ -1,5 +1,49 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.23';
 
+// Joins a group by its code (typed on the Friends tab) or by its id (an invite link, an invite
+// notification, or a group found in search). Private groups (the default) only let someone in
+// with the code (invite links carry it) or a pending invite from a member; groups listed as
+// open let anyone in. getGroupData uses the same rule for who may preview a group.
+
+const LISTED_MODES = ['open', 'request'];
+export const joinModeOf = (g: any) => (LISTED_MODES.includes(g?.joinMode) ? g.joinMode : 'private');
+export const codeMatches = (g: any, code: unknown) =>
+  typeof code === 'string' && !!g?.joinCode && code.trim().toUpperCase() === String(g.joinCode).toUpperCase();
+const isMember = (g: any, userId: string) => g?.ownerId === userId || (g?.memberIds ?? []).includes(userId);
+
+export async function hasInvite(db: any, groupId: string, userId: string) {
+  const rows = await db.Notification.filter({ userId, type: 'group_invite', relatedId: groupId }, '-created_date', 1);
+  return (rows ?? []).some((n: any) => n?.userId === userId && n?.relatedId === groupId && n?.type === 'group_invite');
+}
+
+export async function handleJoinGroup(base44: any, user: any, body: any) {
+  const db = base44.asServiceRole.entities;
+  const groupId = typeof body?.groupId === 'string' ? body.groupId : '';
+  const joinCode = typeof body?.joinCode === 'string' ? body.joinCode.trim().toUpperCase() : '';
+  const code = joinCode || (typeof body?.code === 'string' ? body.code : '');
+  if (!groupId && !joinCode) return { status: 400, body: { error: 'groupId or joinCode is required' } };
+
+  const found = groupId
+    ? await db.Group.filter({ id: groupId })
+    : await db.Group.filter({ joinCode });
+  const group = (found ?? []).find((g: any) => (groupId ? g?.id === groupId : codeMatches(g, joinCode)));
+  if (!group) return { status: 404, body: { error: groupId ? 'Group not found' : 'No group has that code' } };
+
+  if (!isMember(group, user.id)) {
+    const allowed = codeMatches(group, code) || joinModeOf(group) === 'open' || (await hasInvite(db, group.id, user.id));
+    if (!allowed) {
+      return { status: 403, body: { error: 'This group is private. Ask a member for an invite link.', private: true } };
+    }
+    await db.Group.update(group.id, { memberIds: [...(group.memberIds ?? []), user.id] });
+  }
+
+  const currentGroupIds = user.groupIds ?? [];
+  if (!currentGroupIds.includes(group.id)) {
+    await base44.auth.updateMe({ groupIds: [...currentGroupIds, group.id] });
+  }
+  return { status: 200, body: { success: true, group: { id: group.id } } };
+}
+
 Deno.serve(async (req) => {
   const base44 = createClientFromRequest(req);
   let user;
@@ -8,35 +52,12 @@ Deno.serve(async (req) => {
 
   let body;
   try { body = await req.json(); } catch { return Response.json({ error: 'Invalid JSON body' }, { status: 400 }); }
-  const { groupId, joinCode } = body;
-  if (!groupId && !joinCode) return Response.json({ error: 'groupId or joinCode is required' }, { status: 400 });
 
   try {
-    let group;
-    if (joinCode) {
-      const groups = await base44.asServiceRole.entities.Group.filter({ joinCode: joinCode.trim().toUpperCase() });
-      if (!groups.length) return Response.json({ error: 'Group not found' }, { status: 404 });
-      group = groups[0];
-    } else {
-      group = await base44.asServiceRole.entities.Group.get(groupId);
-      if (!group) return Response.json({ error: 'Group not found' }, { status: 404 });
-    }
-
-    const memberIds = group.memberIds ?? [];
-    if (!memberIds.includes(user.id)) {
-      await base44.asServiceRole.entities.Group.update(group.id, {
-        memberIds: [...memberIds, user.id],
-      });
-    }
-
-    const currentGroupIds = user.groupIds ?? [];
-    if (!currentGroupIds.includes(group.id)) {
-      await base44.auth.updateMe({ groupIds: [...currentGroupIds, group.id] });
-    }
-
-    return Response.json({ success: true, group: { id: group.id } });
+    const { status, body: out } = await handleJoinGroup(base44, user, body);
+    return Response.json(out, { status });
   } catch (err) {
-    console.error('[joinGroup] Error:', err?.message, err);
-    return Response.json({ error: err?.message || 'Internal error' }, { status: 500 });
+    console.error('[joinGroup] Error:', (err as Error)?.message, err);
+    return Response.json({ error: 'Could not join the group. Try again.' }, { status: 500 });
   }
 });

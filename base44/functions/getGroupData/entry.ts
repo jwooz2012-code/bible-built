@@ -410,6 +410,39 @@ const publicGroup = (g: any) => ({
 
 export const isGroupMember = (g: any, userId: string) => !!userId && (g?.ownerId === userId || (g?.memberIds ?? []).includes(userId));
 
+// Who outside a group may see its preview (names and pictures). Private groups (the default)
+// only to someone with its code (in their invite link) or a pending invite; listed groups
+// (shown in group search) to anyone. joinGroup applies the same rule.
+const LISTED_MODES = ['open', 'request'];
+export const joinModeOf = (g: any) => (LISTED_MODES.includes(g?.joinMode) ? g.joinMode : 'private');
+export const codeMatches = (g: any, code: unknown) =>
+  typeof code === 'string' && !!g?.joinCode && code.trim().toUpperCase() === String(g.joinCode).toUpperCase();
+
+export async function hasInvite(db: any, groupId: string, userId: string) {
+  if (!userId) return false;
+  const rows: any[] = await readWithRetry(() => db.Notification.filter({ userId, type: 'group_invite', relatedId: groupId }, '-created_date', 1));
+  return (rows ?? []).some((n: any) => n?.userId === userId && n?.relatedId === groupId && n?.type === 'group_invite');
+}
+
+export async function canPreview(db: any, group: any, userId: string, code: unknown) {
+  if (joinModeOf(group) !== 'private' || codeMatches(group, code)) return true;
+  return hasInvite(db, group.id, userId);
+}
+
+// Groups made before join codes existed get one the first time a member opens them,
+// so their invite links can carry it.
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+async function giveJoinCode(db: any, group: any) {
+  for (let i = 0; i < 5; i++) {
+    const code = Array.from({ length: 6 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
+    const taken: any[] = await readWithRetry(() => db.Group.filter({ joinCode: code }, '-created_date', 1));
+    if ((taken ?? []).some((g: any) => g?.joinCode === code)) continue;
+    await db.Group.update(group.id, { joinCode: code });
+    return code;
+  }
+  return undefined;
+}
+
 export async function handleGetGroupData(base44: any, user: any, body: any) {
   const db = base44.asServiceRole.entities;
   const groupId = body?.groupId;
@@ -422,12 +455,18 @@ export async function handleGetGroupData(base44: any, user: any, body: any) {
   // Not a member (e.g. opening an invite link before joining): names and pictures only,
   // no reading, XP or streaks, and none of that is even read from the database.
   if (!isGroupMember(group, user?.id)) {
+    if (!(await canPreview(db, group, user?.id, body?.code))) {
+      return { status: 403, body: { error: 'This group is private', private: true } };
+    }
     const rows = await rowsWhereIn(db, 'User', 'id', memberIds);
     const members = memberIds.map((id) => rows.find((u: any) => u.id === id)).filter(Boolean).map(publicMember);
     return {
       status: 200,
       body: { ...(body?.summary ? { format: 'summary-1', milestones: [] } : { graceDays: [] }), preview: true, group: publicGroup(group), members, logs: [] },
     };
+  }
+  if (!group.joinCode) {
+    try { group.joinCode = await giveJoinCode(db, group); } catch { /* next time */ }
   }
   if (memberIds.length === 0) return { status: 200, body: { group: noEmail(group), members: [], logs: [], graceDays: [] } };
 
