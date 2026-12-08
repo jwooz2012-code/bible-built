@@ -168,7 +168,7 @@ export default function OnboardingFlow() {
   };
 
   return (
-    <div className="min-h-screen bg-background overflow-x-hidden" style={{ paddingTop: 'max(env(safe-area-inset-top), 44px)' }}>
+    <div className="min-h-screen bg-background bb-clip-x" style={{ paddingTop: 'max(env(safe-area-inset-top), 44px)' }}>
       {step > 0 && (
         <div className="relative flex items-center justify-center h-14 px-4">
           <button

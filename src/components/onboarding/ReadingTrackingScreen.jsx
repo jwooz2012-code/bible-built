@@ -65,7 +65,7 @@ export default function ReadingTrackingScreen({ onContinue, isNewFeature = false
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.3 }}
-        className="flex flex-col items-center px-6 pb-24 pt-6"
+        className="flex flex-col items-center px-6 pt-2"
       >
         <motion.div
           initial={{ y: 24, opacity: 0 }}
@@ -194,7 +194,7 @@ export default function ReadingTrackingScreen({ onContinue, isNewFeature = false
           initial={{ y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ delay: 0.7, duration: 0.4 }}
-          className="mt-8 w-full max-w-sm"
+          className="bb-sticky-cta mt-6 w-full max-w-sm"
         >
           <motion.div whileTap={{ scale: 0.96 }}>
             <Button

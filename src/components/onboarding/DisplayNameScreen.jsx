@@ -21,8 +21,8 @@ export default function DisplayNameScreen({ onContinue, initialValue = '' }) {
       className="flex flex-col px-6 pt-4 pb-8"
     >
       <div>
-        <h1 className="text-3xl font-black mb-2 text-foreground">First—what should we call you?</h1>
-        <p className="text-sm text-muted-foreground mb-8">Let's personalize this.</p>
+        <h1 className="text-3xl font-black mb-2 text-foreground text-center">First—what should we call you?</h1>
+        <p className="text-sm text-muted-foreground mb-8 text-center">Let's personalize this.</p>
 
         <motion.div
           initial={{ opacity: 0, y: 10 }}
@@ -51,7 +51,7 @@ export default function DisplayNameScreen({ onContinue, initialValue = '' }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -5 }}
             transition={{ duration: 0.2 }}
-            className="text-sm text-muted-foreground italic"
+            className="text-sm text-muted-foreground italic text-center"
           >
             Alright <span className="text-foreground font-bold">{name}</span>… let's get to work. 💪
           </motion.p>

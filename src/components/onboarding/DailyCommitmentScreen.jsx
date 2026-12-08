@@ -4,33 +4,39 @@ import { Button } from '@/components/ui/button';
 import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import { triggerHaptic } from '@/components/utils/haptics';
 
-// Sample readings placed on days before today, so the demo always shows the current month.
+// Sample readings, spread over the days before today so the demo calendar
+// always looks lived-in.
 const SAMPLE_READINGS = [
-  [22, ['Genesis 1', 'Genesis 2']],
-  [18, ['Psalms 23']],
-  [15, ['John 3', 'Romans 8', 'Genesis 3']],
-  [11, ['Matthew 5']],
-  [7, ['Proverbs 3', 'Isaiah 40']],
-  [4, ['Luke 15']],
-  [1, ['Genesis 4']],
+  ['Genesis 1', 'Genesis 2'],
+  ['Psalms 23'],
+  ['John 3', 'Romans 8', 'Genesis 3'],
+  ['Matthew 5'],
+  ['Proverbs 3', 'Isaiah 40'],
+  ['Luke 15'],
+  ['Genesis 4'],
 ];
 
 function buildDemoMonth(now = new Date()) {
-  const year = now.getFullYear();
-  const month = now.getMonth();
-  const todayNum = now.getDate();
+  // In the first week there are too few past days to fill, so show last month instead.
+  const useLastMonth = now.getDate() <= SAMPLE_READINGS.length;
+  const shown = useLastMonth ? new Date(now.getFullYear(), now.getMonth(), 0) : now;
+  const year = shown.getFullYear();
+  const month = shown.getMonth();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const lastFilledDay = useLastMonth ? daysInMonth : now.getDate() - 1;
   const logs = {};
   let id = 1;
-  for (const [daysAgo, labels] of SAMPLE_READINGS) {
-    const day = todayNum - daysAgo;
-    if (day >= 1) logs[day] = labels.map((label) => ({ id: id++, label }));
-  }
+  SAMPLE_READINGS.forEach((labels, i) => {
+    // lastFilledDay >= SAMPLE_READINGS.length, so every sample gets its own day.
+    const day = 1 + Math.floor((i * lastFilledDay) / SAMPLE_READINGS.length);
+    logs[day] = labels.map((label) => ({ id: id++, label }));
+  });
   return {
-    monthName: now.toLocaleString('en-US', { month: 'long' }),
+    monthName: shown.toLocaleString('en-US', { month: 'long' }),
     year,
-    daysInMonth: new Date(year, month + 1, 0).getDate(),
+    daysInMonth,
     firstDow: new Date(year, month, 1).getDay(),
-    todayNum,
+    todayNum: useLastMonth ? null : now.getDate(),
     logs,
   };
 }

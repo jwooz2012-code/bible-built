@@ -1,8 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
+import { BookOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export default function WelcomeScreen({ onContinue }) {
+  // If the logo can't load, show a plain book mark instead of a broken image.
+  const [logoFailed, setLogoFailed] = useState(false);
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -18,11 +22,16 @@ export default function WelcomeScreen({ onContinue }) {
         transition={{ delay: 0.1, duration: 0.4 }}
         className="w-20 h-20 mb-12 flex items-center justify-center rounded-3xl bg-gradient-to-br from-primary to-primary/70 shadow-lg"
       >
-        <img
-          src="https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/6953bfa67629f34f674461da/6d21a8071_AppIcon.png"
-          alt="Bible Built"
-          className="w-16 h-16 rounded-2xl"
-        />
+        {logoFailed ? (
+          <BookOpen className="w-10 h-10 text-primary-foreground" aria-label="Bible Built" />
+        ) : (
+          <img
+            src="https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/6953bfa67629f34f674461da/6d21a8071_AppIcon.png"
+            alt="Bible Built"
+            className="w-16 h-16 rounded-2xl"
+            onError={() => setLogoFailed(true)}
+          />
+        )}
       </motion.div>
 
       {/* Main content */}
