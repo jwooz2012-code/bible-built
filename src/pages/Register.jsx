@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import PasswordInput from "@/components/auth/PasswordInput";
 import SocialSignInButtons from "@/components/auth/SocialSignInButtons";
 import { toast } from "@/components/ui/use-toast";
 import { safeReturnTo, withReturnTo } from "@/lib/authReturnTo";
+import { cleanEmail, clearHandoff, lastSignIn, peekHandoff, rememberSignIn } from "@/lib/signInMemory";
 
 const RESEND_WAIT_SECONDS = 30;
 
@@ -18,14 +19,30 @@ const RESEND_WAIT_SECONDS = 30;
 const looksLikeExistingAccount = (message = "") => /already|exists|registered|in use/i.test(message);
 
 export default function Register() {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const location = useLocation();
+  // Log in hands over what was typed there (the password only in memory, never saved).
+  const [handoff] = useState(() => peekHandoff());
+  // Log in sends verify: true when the sign-up's email code was never entered.
+  const finishingSignUp = !!location.state?.verify && !!location.state?.email;
+  const [email, setEmail] = useState(() => location.state?.email || handoff.email || lastSignIn().email || "");
+  const [password, setPassword] = useState(() => handoff.password || "");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [showOtp, setShowOtp] = useState(false);
+  const [showOtp, setShowOtp] = useState(finishingSignUp);
   const [otpCode, setOtpCode] = useState("");
   const [resendIn, setResendIn] = useState(0);
   const verifying = useRef(false);
+  const sentNewCode = useRef(false);
+
+  useEffect(() => clearHandoff(), []);
+
+  // Finishing an old sign-up: send a fresh code straight away.
+  useEffect(() => {
+    if (!finishingSignUp || sentNewCode.current) return;
+    sentNewCode.current = true;
+    setResendIn(RESEND_WAIT_SECONDS);
+    base44.auth.resendOtp(location.state.email).catch(() => setResendIn(0));
+  }, [finishingSignUp, location.state]);
 
   useEffect(() => {
     if (resendIn <= 0) return undefined;
@@ -37,8 +54,10 @@ export default function Register() {
     e.preventDefault();
     setError("");
     setLoading(true);
+    const cleaned = cleanEmail(email);
+    if (cleaned !== email) setEmail(cleaned);
     try {
-      await base44.auth.register({ email, password });
+      await base44.auth.register({ email: cleaned, password });
       setOtpCode("");
       setShowOtp(true);
       setResendIn(RESEND_WAIT_SECONDS);
@@ -60,6 +79,7 @@ export default function Register() {
       if (result?.access_token) {
         base44.auth.setToken(result.access_token);
       }
+      rememberSignIn({ method: "email", email });
       window.location.href = safeReturnTo();
     } catch (err) {
       setError(err.message || "Invalid verification code");
@@ -165,7 +185,7 @@ export default function Register() {
       footer={
         <>
           Already have an account?{" "}
-          <Link to={withReturnTo("/login")} className="text-primary font-medium hover:underline">
+          <Link to={withReturnTo("/login")} state={{ email: cleanEmail(email) }} className="text-primary font-medium hover:underline">
             Log in
           </Link>
         </>
@@ -177,7 +197,7 @@ export default function Register() {
         <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm" role="alert">
           {error}
           {looksLikeExistingAccount(error) && (
-            <Link to={withReturnTo("/login")} className="block mt-1 text-primary font-medium hover:underline">
+            <Link to={withReturnTo("/login")} state={{ email: cleanEmail(email) }} className="block mt-1 text-primary font-medium hover:underline">
               Log in instead
             </Link>
           )}
@@ -191,8 +211,13 @@ export default function Register() {
             <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
             <Input
               id="email"
+              name="email"
               type="email"
+              inputMode="email"
               autoComplete="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -205,7 +230,9 @@ export default function Register() {
           <Label htmlFor="password">Password</Label>
           <PasswordInput
             id="password"
+            name="password"
             autoComplete="new-password"
+            autoFocus={!!email && !password}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
