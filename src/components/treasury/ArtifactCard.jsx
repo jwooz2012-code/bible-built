@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Lock } from 'lucide-react';
-import { ARTIFACT_RARITY_COLORS } from '../../data/artifactCatalog.js';
+import { ARTIFACT_RARITY_COLORS, ARTIFACT_RARITY_LABELS, RARITY_COST, gridImage } from '../../data/artifactCatalog.js';
 
 const EMOJI_MAP = {
   'ark-of-the-covenant': '📦',
@@ -42,8 +42,11 @@ const RARITY_STYLES = {
   },
 };
 
-export default function ArtifactCard({ artifact, isOwned, isEquipped, onClick }) {
+export default function ArtifactCard({ artifact, isOwned, isEquipped, canAfford, onClick }) {
   const [imgError, setImgError] = useState(false);
+  // The small grid copy first; the full picture if that's missing; the drawn card if both are.
+  const [src, setSrc] = useState(() => gridImage(artifact.image));
+  const cost = RARITY_COST[artifact.rarity] ?? artifact.xpCost;
   const rarityStyle = RARITY_STYLES[artifact.rarity] || RARITY_STYLES.common;
   const rarityColor = ARTIFACT_RARITY_COLORS[artifact.rarity];
   const fallbackEmoji = EMOJI_MAP[artifact.artifactId] || '🏛️';
@@ -63,21 +66,37 @@ export default function ArtifactCard({ artifact, isOwned, isEquipped, onClick })
         ].join(' ')}
       >
         <img
-          src={artifact.image}
+          src={src}
           alt={artifact.name}
+          loading="lazy"
+          decoding="async"
           className="w-full h-full object-contain"
-          onError={() => setImgError(true)}
+          onError={() => (src !== artifact.image ? setSrc(artifact.image) : setImgError(true))}
         />
         {!isOwned && (
           <>
             <div className="absolute inset-0 z-10 bg-gradient-to-br from-slate-950/60 to-slate-950/70 backdrop-blur-sm" />
-            <div className="absolute inset-0 z-20 flex items-center justify-center">
-              <div className="rounded-xl border border-slate-400/30 bg-slate-950/50 px-4 py-2 text-xs font-bold text-slate-300 shadow-lg">
+            <div className="absolute inset-0 z-20 flex items-center justify-center px-2">
+              <div className="rounded-xl border border-slate-400/30 bg-slate-950/50 px-3 py-2 text-xs font-bold text-slate-200 text-center shadow-lg">
                 {artifact.name}
               </div>
             </div>
             <div className="absolute top-2 right-2 z-30 w-6 h-6 flex items-center justify-center rounded-full bg-slate-950/70 border border-slate-400/40">
               <Lock className="w-3.5 h-3.5 text-slate-300" />
+            </div>
+            {canAfford && (
+              <div className="absolute top-2 left-2 z-30 rounded-full bg-emerald-500/90 px-2 py-1 text-[11px] font-bold text-white shadow-lg">
+                Can buy
+              </div>
+            )}
+            {/* Rarity and price, so a locked card can be judged without opening it. */}
+            <div className="absolute bottom-0 left-0 right-0 z-30 p-2">
+              <div className="flex items-center justify-between gap-1 rounded-xl border border-white/10 bg-slate-950/80 px-2.5 py-1.5">
+                <span className="text-[11px] font-bold whitespace-nowrap" style={{ color: ARTIFACT_RARITY_COLORS[artifact.rarity] }}>
+                  {ARTIFACT_RARITY_LABELS[artifact.rarity] ?? artifact.rarity}
+                </span>
+                <span className="text-[11px] font-semibold text-amber-300 whitespace-nowrap">{cost.toLocaleString()} XP</span>
+              </div>
             </div>
           </>
         )}
@@ -172,7 +191,7 @@ export default function ArtifactCard({ artifact, isOwned, isEquipped, onClick })
               {artifact.category}
             </span>
             <span className="text-[11px] font-mono text-yellow-300">
-              {artifact.xpCost.toLocaleString()} XP
+              {cost.toLocaleString()} XP
             </span>
           </div>
         </div>

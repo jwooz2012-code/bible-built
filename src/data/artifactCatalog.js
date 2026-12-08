@@ -9,12 +9,16 @@ export const RARITY_XP_BOOST = {
   legendary: 1.25,
 };
 
+// One set of rarity colours, matching the card frames: bronze, sky, violet, gold.
 export const ARTIFACT_RARITY_COLORS = {
-  common: '#A0826D',
-  rare: '#C0C0C0',
-  epic: '#6366F1',
+  common: '#D6A77A',
+  rare: '#7DD3FC',
+  epic: '#A78BFA',
   legendary: '#FBBF24',
 };
+
+/** The small (about 100 KB) copy of a card picture, for the grid and the detail sheet. */
+export const gridImage = (image) => image?.replace('/cards/', '/cards/grid/').replace(/\.png$/, '.webp');
 
 export const ARTIFACT_RARITY_LABELS = {
   common: 'Common',

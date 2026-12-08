@@ -54,7 +54,10 @@ function ArtifactChip({ artifact }) {
       <span className="text-lg">{emoji}</span>
       <div className="min-w-0">
         <p className="font-semibold text-foreground text-xs truncate">{artifact.name}</p>
-        <p className="text-[10px]" style={{ color }}>{label}</p>
+        <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+          <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: color }} aria-hidden="true" />
+          {label}
+        </p>
       </div>
     </div>
   );
