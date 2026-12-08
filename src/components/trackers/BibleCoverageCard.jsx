@@ -109,7 +109,7 @@ export default function BibleCoverageCard({ sectionData, bookProgressLifetime })
 
       {/* ── Old Testament Sections ── */}
       <div className="mb-5">
-        <p className="text-[11px] font-bold text-muted-foreground/50 uppercase tracking-widest mb-3">Old Testament</p>
+        <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-3">Old Testament</p>
         <div className="space-y-3">
           {otSections.map((s, i) => (
             <SectionRow key={s.label} label={s.label} percent={s.percent} delay={0.15 + i * 0.05} />
@@ -119,7 +119,7 @@ export default function BibleCoverageCard({ sectionData, bookProgressLifetime })
 
       {/* ── New Testament Sections ── */}
       <div className="pt-4 border-t border-border/40 mb-5">
-        <p className="text-[11px] font-bold text-muted-foreground/50 uppercase tracking-widest mb-3">New Testament</p>
+        <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-3">New Testament</p>
         <div className="space-y-3">
           {ntSections.map((s, i) => (
             <SectionRow key={s.label} label={s.label} percent={s.percent} delay={0.35 + i * 0.05} />

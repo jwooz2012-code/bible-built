@@ -59,7 +59,7 @@ export default function GraceDaysBanner({ tierColor, graceDaysUsed = 0 }) {
               />
             ))}
           </div>
-          <p className="text-[10px] font-medium text-muted-foreground">
+          <p className="text-[11px] font-medium text-muted-foreground">
             {graceDaysAvailable === 0 ? 'None left' : graceDaysAvailable === 1 ? '1 left' : '2 left'}
           </p>
         </div>

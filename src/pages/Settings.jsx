@@ -61,13 +61,9 @@ export default function Settings() {
     }
   };
 
-  const handleResendVerification = async () => {
-    try {
-      await base44.auth.resendVerificationEmail(user.email);
-      toast.success('Verification email sent');
-    } catch (error) {
-      toast.error(error?.message || 'Failed to resend');
-    }
+  // The code screen from sign-up sends a fresh code and verifies it.
+  const handleResendVerification = () => {
+    navigate('/register', { state: { email: user.email, verify: true } });
   };
 
   const handleRestartOnboarding = async () => {
@@ -314,18 +310,21 @@ export default function Settings() {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Email Verification</CardTitle>
-              <CardDescription>Resend verification email if needed</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button onClick={handleResendVerification} variant="outline" className="w-full">
-                <Mail className="w-4 h-4 mr-2" />
-                Resend Verification Email
-              </Button>
-            </CardContent>
-          </Card>
+          {/* Only for an account whose email isn't verified yet (Google, Apple and logged-in email accounts are). */}
+          {user?.is_verified === false && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Email Verification</CardTitle>
+                <CardDescription>Your email isn't verified yet</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button onClick={handleResendVerification} variant="outline" className="w-full">
+                  <Mail className="w-4 h-4 mr-2" />
+                  Send me a code
+                </Button>
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader>
@@ -333,7 +332,7 @@ export default function Settings() {
               <CardDescription>Log out of your account</CardDescription>
             </CardHeader>
             <CardContent>
-              <Button onClick={handleLogout} variant="destructive" className="w-full">
+              <Button onClick={handleLogout} variant="outline" className="w-full">
                 <LogOut className="w-4 h-4 mr-2" />
                 Sign Out
               </Button>
@@ -349,7 +348,7 @@ export default function Settings() {
               <Button 
                 onClick={() => setShowDeleteDialog(true)} 
                 variant="outline" 
-                className="w-full text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30"
+                className="w-full text-destructive dark:text-red-400 hover:bg-destructive/10 hover:text-destructive dark:hover:text-red-400 border-destructive/30 dark:border-red-400/40"
               >
                 <Trash2 className="w-4 h-4 mr-2" />
                 Delete Account

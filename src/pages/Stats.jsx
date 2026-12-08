@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import Holly from '@/components/holiday/Holly';
+import PageHeader from '@/components/shared/PageHeader';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { motion } from 'framer-motion';
@@ -145,13 +145,7 @@ export default function Stats() {
   return (
     <div className="min-h-screen bg-background pb-20">
       <div className="max-w-2xl mx-auto px-5 pb-8">
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-5"
-        >
-          <h1 className="text-3xl font-bold text-foreground tracking-tight flex items-center gap-2">Statistics<Holly size={26} /></h1>
-        </motion.div>
+        <PageHeader title="Statistics" subtitle="Your reading at a glance" />
 
         {/* Quick links to each part of a long page. */}
         <nav aria-label="Jump to section" className="flex gap-2 overflow-x-auto -mx-5 px-5 pb-1 mb-5" style={{ scrollbarWidth: 'none' }}>
@@ -201,7 +195,7 @@ export default function Stats() {
 
           <div className="space-y-5">
               <div className="pb-5 border-b border-border/60">
-                <p className="text-[11px] font-semibold text-muted-foreground/60 uppercase tracking-widest mb-1">Unique Chapters</p>
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Unique Chapters</p>
                 <p className="text-[3.5rem] font-black text-foreground tracking-tight leading-none mb-3">{yearStats.totalCount}</p>
                 <div className="flex items-center gap-2 mb-2.5">
                   <span className="text-[13px] text-muted-foreground/70">{yearStats.totalCount} / {TOTAL_CHAPTERS}</span>
@@ -230,7 +224,7 @@ export default function Stats() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl p-4" style={{ background: 'rgba(34,197,94,0.05)', border: '1px solid rgba(34,197,94,0.15)' }}>
-                  <p className="text-[11px] font-semibold text-muted-foreground/60 uppercase tracking-widest mb-2">Old Testament</p>
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Old Testament</p>
                   <p className="text-2xl font-black text-foreground tracking-tight">{yearStats.otCount}</p>
                   <div className="mt-2 h-1 rounded-full overflow-hidden" style={{ background: 'rgba(34,197,94,0.12)' }}>
                     <motion.div initial={{ width: 0 }} animate={{ width: `${yearStats.otPercent}%` }} transition={{ duration: 0.7, delay: 0.4 }}
@@ -239,7 +233,7 @@ export default function Stats() {
                   <p className="text-[12px] mt-1" style={{ color: 'rgba(34,197,94,0.85)' }}>{yearStats.otPercent}%</p>
                 </div>
                 <div className="rounded-xl p-4" style={{ background: 'rgba(34,197,94,0.05)', border: '1px solid rgba(34,197,94,0.15)' }}>
-                  <p className="text-[11px] font-semibold text-muted-foreground/60 uppercase tracking-widest mb-2">New Testament</p>
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">New Testament</p>
                   <p className="text-2xl font-black text-foreground tracking-tight">{yearStats.ntCount}</p>
                   <div className="mt-2 h-1 rounded-full overflow-hidden" style={{ background: 'rgba(34,197,94,0.12)' }}>
                     <motion.div initial={{ width: 0 }} animate={{ width: `${yearStats.ntPercent}%` }} transition={{ duration: 0.7, delay: 0.5 }}
@@ -396,7 +390,7 @@ export default function Stats() {
                     style={{ background: 'linear-gradient(90deg, rgb(34,197,94) 0%, rgb(74,222,128) 100%)' }}
                   />
                 </div>
-                <p className="text-[11px] text-muted-foreground/40 mt-2">{lifetimeTotal > 0 ? 'toward next completion' : 'toward your first completion'}</p>
+                <p className="text-xs text-muted-foreground mt-2">{lifetimeTotal > 0 ? 'toward next completion' : 'toward your first completion'}</p>
               </div>
             </>
           )}

@@ -82,7 +82,7 @@ function BadgeModal({ badge, onClose }) {
             <p className="text-[14px] text-muted-foreground leading-relaxed">{badge.subtitle}</p>
             {isLocked && badge.progress != null && (
               <div className="w-full mt-4">
-                <div className="flex justify-between text-[11px] text-muted-foreground/60 mb-1.5">
+                <div className="flex justify-between text-xs text-muted-foreground mb-1.5">
                   <span>Progress</span>
                   <span>{badge.progress} / {badge.target}</span>
                 </div>

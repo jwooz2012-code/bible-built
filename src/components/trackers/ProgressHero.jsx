@@ -278,7 +278,7 @@ function StreakRing({ animatedStreak, streak, readToday, isDark, tier }) {
           </span>
 
           <span style={{
-            fontSize: 9, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1.5px',
+            fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1px',
             color: isDark ? '#A1A1AA' : '#71717A', marginTop: 3, lineHeight: 1,
           }}>
             Day Streak
@@ -295,8 +295,8 @@ function StreakRing({ animatedStreak, streak, readToday, isDark, tier }) {
             </motion.div>
           ) : (
             <span style={{
-              fontSize: 9, fontStyle: 'italic',
-              color: isDark ? '#71717A' : '#A1A1AA',
+              fontSize: 11, fontStyle: 'italic',
+              color: isDark ? '#A1A1AA' : '#71717A',
               marginTop: 4, lineHeight: 1, textAlign: 'center',
             }}>
               open your Bible
@@ -322,7 +322,7 @@ function TierProgressBar({ streak, tier, isDark }) {
     return () => clearTimeout(t);
   }, [progress]);
 
-  const subtleLabel = isDark ? '#71717A' : '#A1A1AA';
+  const subtleLabel = isDark ? '#A1A1AA' : '#71717A';
   const trackBg     = isDark ? 'rgba(255,255,255,0.13)' : 'rgba(0,0,0,0.09)';
   const trackBorder = isDark ? '1px solid rgba(255,255,255,0.06)' : '1px solid rgba(0,0,0,0.08)';
 
@@ -414,7 +414,7 @@ function StatsRibbon({ thisWeek, bestWeek, bestMonth, isDark, energyMode }) {
     }
   }, [thisWeek, bestWeek, isNewBest]);
 
-  const labelColor   = energyMode ? 'rgba(255,255,255,0.55)' : (isDark ? '#71717A' : '#A1A1AA');
+  const labelColor   = energyMode ? 'rgba(255,255,255,0.55)' : (isDark ? '#A1A1AA' : '#71717A');
   const dividerColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
   const numberColor  = energyMode ? '#ffffff' : (isDark ? '#ffffff' : '#18181B');
 
@@ -450,8 +450,8 @@ function StatsRibbon({ thisWeek, bestWeek, bestMonth, isDark, energyMode }) {
           }} />
         </div>
         {isNewBest
-          ? <span style={{ fontSize: 8, fontWeight: 700, color: '#EAB308', textTransform: 'uppercase', letterSpacing: '0.5px' }}>new best!</span>
-          : <span style={{ fontSize: 9, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '1px', color: labelColor }}>This Week</span>
+          ? <span style={{ fontSize: 11, fontWeight: 700, color: '#CA8A04', textTransform: 'uppercase', letterSpacing: '0.5px' }}>new best!</span>
+          : <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.6px', color: labelColor }}>This Week</span>
         }
       </div>
 
@@ -461,7 +461,7 @@ function StatsRibbon({ thisWeek, bestWeek, bestMonth, isDark, energyMode }) {
         <span style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums', color: numberColor }}>
           {bwAnim}
         </span>
-        <span style={{ fontSize: 9, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '1px', color: labelColor }}>
+        <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.6px', color: labelColor }}>
           Best Week
         </span>
       </div>
@@ -472,7 +472,7 @@ function StatsRibbon({ thisWeek, bestWeek, bestMonth, isDark, energyMode }) {
         <span style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums', color: numberColor }}>
           {bmAnim}
         </span>
-        <span style={{ fontSize: 9, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '1px', color: labelColor }}>
+        <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.6px', color: labelColor }}>
           Best Month
         </span>
       </div>
@@ -511,12 +511,12 @@ function BottomCards({ yearChapters, mostReadBook, isDark, tier }) {
   };
 
   const labelStyle = {
-    fontSize: 9, fontWeight: 700, letterSpacing: '1.2px', textTransform: 'uppercase',
-    color: isDark ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.35)', marginBottom: 1,
+    fontSize: 11, fontWeight: 700, letterSpacing: '0.6px', textTransform: 'uppercase',
+    color: isDark ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.55)', marginBottom: 1,
   };
 
   const subtextStyle = {
-    fontSize: 9, color: isDark ? 'rgba(255,255,255,0.30)' : 'rgba(0,0,0,0.30)',
+    fontSize: 11, color: isDark ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.5)',
     marginTop: 2, fontWeight: 500, letterSpacing: '0.3px',
   };
 

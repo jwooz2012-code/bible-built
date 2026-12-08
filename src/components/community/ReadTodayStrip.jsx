@@ -35,7 +35,7 @@ export default function ReadTodayStrip({ people, meId }) {
                 )}
               </div>
               <span className="text-[11px] font-semibold text-foreground truncate w-full text-center">{isMe ? 'You' : firstName(user)}</span>
-              <span className="text-[10px] text-muted-foreground truncate w-full text-center -mt-1">{readToday ? (book ?? 'Read') : 'Not yet'}</span>
+              <span className="text-[11px] text-muted-foreground truncate w-full text-center -mt-1">{readToday ? (book ?? 'Read') : 'Not yet'}</span>
             </button>
           );
         })}
