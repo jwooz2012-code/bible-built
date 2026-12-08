@@ -169,3 +169,21 @@
 @media (prefers-reduced-motion: reduce) {
   .bb-star-glow { animation: none; filter: drop-shadow(0 0 5px rgba(250, 204, 21, 0.9)); }
 }
+
+/* Onboarding pages: stop sideways scroll during slide-ins without becoming a
+   scroll container, so a pinned (sticky) bottom button keeps working.
+   Browsers without `clip` keep `hidden`. */
+.bb-clip-x {
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+/* Bottom button bar that stays on screen while the step above it scrolls. */
+.bb-sticky-cta {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  padding-top: 12px;
+  padding-bottom: calc(env(safe-area-inset-bottom) + 16px);
+  background: linear-gradient(to top, hsl(var(--background)) 78%, hsl(var(--background) / 0));
+}

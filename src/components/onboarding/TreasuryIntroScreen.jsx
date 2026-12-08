@@ -109,9 +109,9 @@ export default function TreasuryIntroScreen({ onContinue, ctaLabel = 'Start Read
                     />
                   </div>
                   <span
-                    className="text-[9px] font-bold uppercase tracking-wider"
-                    // The rare silver is too faint as text on a light background.
-                    style={{ color: artifact.rarity === 'rare' ? 'hsl(var(--muted-foreground))' : color }}
+                    // The rare light blue is too faint as text on a light background.
+                    className={`text-[10px] font-bold uppercase tracking-wider ${artifact.rarity === 'rare' ? 'text-sky-600 dark:text-sky-300' : ''}`}
+                    style={artifact.rarity === 'rare' ? undefined : { color }}
                   >
                     {ARTIFACT_RARITY_LABELS[artifact.rarity]}
                   </span>

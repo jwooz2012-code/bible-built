@@ -19,10 +19,10 @@ export default function TourOfferScreen({ name, planName, onTour, onSkip, isSavi
       transition={{ duration: 0.25 }}
       className="flex flex-col px-6 pt-4 pb-8"
     >
-      <h1 className="text-3xl font-black mb-2 text-foreground">
+      <h1 className="text-3xl font-black mb-2 text-foreground text-center">
         You're all set{firstName ? `, ${firstName}` : ''}.
       </h1>
-      <p className="text-base text-muted-foreground mb-8">
+      <p className="text-base text-muted-foreground mb-8 text-center">
         {planName
           ? <>Your plan starts today: <span className="font-semibold text-foreground">{planName}</span>.</>
           : 'Read any book, any day. Every chapter counts.'}

@@ -43,10 +43,10 @@ export default function ExperienceTypeScreen({ onContinue, initialValue = '', in
       initial={{ opacity: 0, x: 20 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.25 }}
-      className="flex flex-col px-6 pt-4 pb-8"
+      className="flex flex-col px-6 pt-4"
     >
-      <h1 className="text-3xl font-black mb-2 text-foreground">How do you want to read?</h1>
-      <p className="text-base text-muted-foreground mb-6">You can change this anytime.</p>
+      <h1 className="text-3xl font-black mb-2 text-foreground text-center">How do you want to read?</h1>
+      <p className="text-base text-muted-foreground mb-6 text-center">You can change this anytime.</p>
 
       <div className="space-y-3">
         {EXPERIENCES.map((exp, idx) => {
@@ -126,16 +126,18 @@ export default function ExperienceTypeScreen({ onContinue, initialValue = '', in
         )}
       </AnimatePresence>
 
-      <motion.div whileTap={{ scale: canContinue ? 0.98 : 1 }} className="mt-8">
-        <Button
-          onClick={() => onContinue({ experienceType: selected, planId: selected === 'follow_plan' ? planId : '' })}
-          disabled={!canContinue}
-          size="lg"
-          className="w-full h-14 rounded-full font-bold transition-all"
-        >
-          {needsPlan ? 'Pick a plan to continue' : 'Continue'}
-        </Button>
-      </motion.div>
+      <div className="bb-sticky-cta mt-8">
+        <motion.div whileTap={{ scale: canContinue ? 0.98 : 1 }}>
+          <Button
+            onClick={() => onContinue({ experienceType: selected, planId: selected === 'follow_plan' ? planId : '' })}
+            disabled={!canContinue}
+            size="lg"
+            className="w-full h-14 rounded-full font-bold transition-all"
+          >
+            {needsPlan ? 'Pick a plan to continue' : 'Continue'}
+          </Button>
+        </motion.div>
+      </div>
     </motion.div>
   );
 }

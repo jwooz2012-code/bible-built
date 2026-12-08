@@ -101,7 +101,7 @@ export default function AccountabilityScreen({ onContinue }) {
                     {stat.value}
                   </div>
                   <div
-                    className="text-[8px] font-bold uppercase tracking-wider mt-1 text-center"
+                    className="text-[10px] font-bold uppercase tracking-wider mt-1 text-center"
                     style={{ color: '#71717A' }}
                   >
                     {stat.label}
@@ -142,6 +142,7 @@ export default function AccountabilityScreen({ onContinue }) {
                   alt="Bible Built"
                   className="w-5 h-5 rounded-md"
                   style={{ opacity: 0.85 }}
+                  onError={(e) => { e.currentTarget.style.display = 'none'; }}
                 />
                 <span className="text-sm font-bold tracking-wide" style={{ color: '#D4D4D8' }}>
                   Bible Built
