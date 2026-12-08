@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import Holly from '@/components/holiday/Holly';
+import PageHeader from '@/components/shared/PageHeader';
 import WeeklyRecapCard from '@/components/social/WeeklyRecapCard';
 import NotificationsBell from '@/components/notifications/NotificationsBell';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -509,21 +509,13 @@ export default function Social() {
 
   return (
     <div className="min-h-screen bg-background pb-24">
-      <div className="max-w-lg mx-auto px-5 pt-[max(4rem,env(safe-area-inset-top))]">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-5">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-              Builder Community
-              <Holly size={22} />
-            </h1>
-            <p className="text-sm text-muted-foreground mt-0.5">Friends, groups &amp; activity</p>
-          </div>
-          <NotificationsBell
-            defaultOpen={openNotifications}
-            onChange={refresh}
-          />
-        </div>
+      <div className="max-w-lg mx-auto px-5">
+        <PageHeader
+          title="Builder Community"
+          titleSize="text-[26px] leading-tight"
+          subtitle="Friends, groups & activity"
+          action={<NotificationsBell defaultOpen={openNotifications} onChange={refresh} />}
+        />
 
         {/* Tabs */}
         <div className="flex gap-1 mb-5 bg-muted rounded-2xl p-1">

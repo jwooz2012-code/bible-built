@@ -27,13 +27,16 @@ export default function Layout({ children }) {
   }, [location.pathname]);
 
   const navItems = [
-    { name: 'Home',     icon: Home,      path: '/home',     color: 'text-zinc-900 dark:text-zinc-100', dot: 'bg-zinc-900 dark:bg-zinc-100' },
-    { name: 'Calendar', icon: Calendar,  path: '/calendar', color: 'text-red-500',                     dot: 'bg-red-500'     },
-    { name: 'Friends',  icon: Users,     path: '/social',   color: 'text-blue-500',                    dot: 'bg-blue-500'    },
-    { name: 'Treasury', icon: Zap,       path: '/treasury', color: 'text-amber-500',                   dot: 'bg-amber-500'   },
-    { name: 'Stats',    icon: BarChart3, path: '/stats',    color: 'text-green-500',                   dot: 'bg-green-500'   },
-    { name: 'Profile',  icon: User,      path: '/profile',  color: 'text-purple-500',                  dot: 'bg-purple-500'  },
+    { name: 'Home',     icon: Home,      path: '/home'     },
+    { name: 'Calendar', icon: Calendar,  path: '/calendar' },
+    { name: 'Friends',  icon: Users,     path: '/social'   },
+    { name: 'Treasury', icon: Zap,       path: '/treasury' },
+    { name: 'Stats',    icon: BarChart3, path: '/stats'    },
+    { name: 'Profile',  icon: User,      path: '/profile'  },
   ];
+  // One green for the tab you're on, a readable grey for the rest.
+  const activeColor = 'text-green-600 dark:text-green-400';
+  const idleColor = 'text-zinc-500 dark:text-zinc-400';
 
   return (
     <ThemeProvider>
@@ -81,7 +84,7 @@ export default function Layout({ children }) {
               >
                 <item.icon
                   className={`w-6 h-6 transition-all duration-200 ${
-                    isActive ? `${item.color} stroke-[2.2]` : `${item.color} opacity-40 stroke-[1.5]`
+                    isActive ? `${activeColor} stroke-[2.2]` : `${idleColor} stroke-[1.75]`
                   }`}
                 />
                 {item.path === '/social' && unreadCount > 0 && (
@@ -94,16 +97,16 @@ export default function Layout({ children }) {
                   </span>
                 )}
                 <span
-                  className={`text-[9px] leading-none transition-all duration-200 ${
-                    isActive ? `${item.color} font-bold` : `${item.color} opacity-40 font-medium`
+                  className={`text-[11px] leading-none transition-all duration-200 ${
+                    isActive ? `${activeColor} font-semibold` : `${idleColor} font-medium`
                   }`}
                 >
                   {item.name}
                 </span>
 
-                {/* Colored indicator bar at top of nav */}
+                {/* Indicator bar at top of nav */}
                 {isActive && (
-                  <div className={`absolute -top-px left-1/2 -translate-x-1/2 w-5 h-0.5 rounded-full ${item.dot}`} />
+                  <div className={`absolute -top-px left-1/2 -translate-x-1/2 w-5 h-0.5 rounded-full bg-green-600 dark:bg-green-400`} />
                 )}
               </button>
             );

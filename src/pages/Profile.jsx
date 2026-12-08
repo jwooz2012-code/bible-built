@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import PageHeader from '@/components/shared/PageHeader';
 import { useAuth } from '@/lib/AuthContext';
 import AuthRecoveryScreen from '@/components/auth/AuthRecoveryScreen';
 import { createPageUrl } from '@/utils';
@@ -198,7 +199,8 @@ export default function Profile() {
   return (
     <>
       <div className="min-h-screen bg-background pb-32">
-        <div className="max-w-2xl mx-auto px-5 pt-4 pb-8">
+        <div className="max-w-2xl mx-auto px-5 pb-8">
+          <PageHeader title="Profile" subtitle="Your reading and account" />
 
           {/* ── Profile Card ── */}
           <motion.div
@@ -247,14 +249,14 @@ export default function Profile() {
                     <BookOpen className="w-3.5 h-3.5 text-blue-400" />
                     <span className="text-[22px] font-bold text-foreground">{totalChapters}</span>
                   </div>
-                  <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Chapters Read</span>
+                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">Chapters Read</span>
                 </div>
                 <div className="flex-1 flex flex-col items-center gap-1 py-3 px-2 rounded-2xl" style={{ background: 'hsl(var(--muted))', border: '1px solid hsl(var(--border)/0.5)' }}>
                   <div className="flex items-center gap-1.5">
                     <span className="text-[18px]">🏅</span>
                     <span className="text-[22px] font-bold text-foreground">{earnedBadges.length}</span>
                   </div>
-                  <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Badges Earned</span>
+                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">Badges Earned</span>
                 </div>
               </div>
             </div>

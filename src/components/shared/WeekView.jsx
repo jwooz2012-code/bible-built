@@ -112,7 +112,7 @@ export default function WeekView({ logs = [], tierColor }) {
                 )}
 
                 <span
-                  className="text-[10px] font-semibold tracking-wide"
+                  className="text-[11px] font-semibold tracking-wide"
                   style={{ color: energyMode ? 'hsl(var(--muted-foreground))' : (isToday ? (tierColor || '#F97316') : 'hsl(var(--muted-foreground))') }}
                 >
                   {date.toLocaleDateString('en-US', { weekday: 'short' })}
