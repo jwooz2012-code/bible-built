@@ -19,7 +19,7 @@ import { readOnDay, latestBookByUser } from '@/components/community/buildFeed';
 import { boardHasNew } from '@/components/group/boardSeen';
 import { useQueryClient } from '@tanstack/react-query';
 import { prefetchGroupData } from '@/components/group/useGroupData';
-import FindFriends from '@/components/social/FindFriends';
+import FindFriends, { GroupSuggestions } from '@/components/social/FindFriends';
 import FindGroups from '@/components/social/FindGroups';
 
 // ── Friend Card with Dynamic Streak ────────────────────────────
@@ -285,6 +285,9 @@ export default function Social() {
           </div>
         )}
       </div>
+
+      {/* Suggestions, last */}
+      <GroupSuggestions userId={user?.id} onFriendsChanged={refresh} header={<SectionHeader title="People from your groups" />} />
     </div>
   );
 

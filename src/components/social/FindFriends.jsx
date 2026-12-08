@@ -64,33 +64,9 @@ const List = ({ children }) => (
   <div className="mt-2 rounded-xl border border-border bg-card overflow-hidden">{children}</div>
 );
 
-/**
- * Find Friends: search everyone by name (or a full email address), best matches first, each
- * with the right button for where you stand with them; with nothing typed, people from your
- * groups you aren't connected to yet. `onFriendsChanged` runs after accepting a request.
- */
-export default function FindFriends({ userId, onFriendsChanged }) {
+// Add and Accept, shared by the search and the suggestions so a change shows in both.
+function useFriendActions(userId, onFriendsChanged) {
   const queryClient = useQueryClient();
-  const [text, setText] = useState('');
-  const typed = text.trim().toLowerCase();
-  const q = useSettled(typed, SEARCH_PAUSE_MS);
-  const searching = q.length >= MIN_LETTERS;
-
-  const results = useQuery({
-    queryKey: searchKey(userId, q),
-    queryFn: async () => (await base44.functions.invoke('searchUsers', { query: q })).data?.users ?? [],
-    enabled: !!userId && searching,
-    staleTime: 60 * 1000,
-    retry: 1,
-    placeholderData: keepPreviousData, // the last results stay up while a refined search loads
-  });
-  const suggestions = useQuery({
-    queryKey: suggestionsKey(userId),
-    queryFn: async () => (await base44.functions.invoke('searchUsers', { query: '' })).data?.suggestions ?? [],
-    enabled: !!userId,
-    staleTime: 5 * 60 * 1000,
-    retry: 1,
-  });
 
   // Shows a new standing everywhere this person appears (results and suggestions).
   const setStanding = (id, patch) => {
@@ -128,9 +104,31 @@ export default function FindFriends({ userId, onFriendsChanged }) {
     }
   };
 
+  return { add, accept };
+}
+
+/**
+ * Find Friends: search everyone by name (or a full email address), best matches first, each
+ * with the right button for where you stand with them. `onFriendsChanged` runs after accepting.
+ */
+export default function FindFriends({ userId, onFriendsChanged }) {
+  const { add, accept } = useFriendActions(userId, onFriendsChanged);
+  const [text, setText] = useState('');
+  const typed = text.trim().toLowerCase();
+  const q = useSettled(typed, SEARCH_PAUSE_MS);
+  const searching = q.length >= MIN_LETTERS;
+
+  const results = useQuery({
+    queryKey: searchKey(userId, q),
+    queryFn: async () => (await base44.functions.invoke('searchUsers', { query: q })).data?.users ?? [],
+    enabled: !!userId && searching,
+    staleTime: 60 * 1000,
+    retry: 1,
+    placeholderData: keepPreviousData, // the last results stay up while a refined search loads
+  });
+
   const waiting = typed.length >= MIN_LETTERS && (typed !== q || results.isFetching);
   const found = results.data ?? [];
-  const suggested = (suggestions.data ?? []).filter((u) => u.status !== 'friend');
 
   return (
     <div>
@@ -176,13 +174,31 @@ export default function FindFriends({ userId, onFriendsChanged }) {
           </p>
         ) : null
       )}
+    </div>
+  );
+}
 
-      {!typed && suggested.length > 0 && (
-        <div className="mt-3">
-          <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">People from your groups</p>
-          <List>{suggested.map((u) => <PersonRow key={u.id} person={u} onAdd={add} onAccept={accept} />)}</List>
-        </div>
-      )}
+/**
+ * People from your groups you aren't friends with yet. Shows nothing (header included) when
+ * there's no one to suggest; `header` is drawn above the list.
+ */
+export function GroupSuggestions({ userId, onFriendsChanged, header }) {
+  const { add, accept } = useFriendActions(userId, onFriendsChanged);
+  const suggestions = useQuery({
+    queryKey: suggestionsKey(userId),
+    queryFn: async () => (await base44.functions.invoke('searchUsers', { query: '' })).data?.suggestions ?? [],
+    enabled: !!userId,
+    staleTime: 5 * 60 * 1000,
+    retry: 1,
+  });
+  const suggested = (suggestions.data ?? []).filter((u) => u.status !== 'friend');
+  if (suggested.length === 0) return null;
+  return (
+    <div>
+      {header}
+      <div className="rounded-2xl border border-border bg-card overflow-hidden">
+        {suggested.map((u) => <PersonRow key={u.id} person={u} onAdd={add} onAccept={accept} />)}
+      </div>
     </div>
   );
 }
