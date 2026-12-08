@@ -1,8 +1,9 @@
-import React from "react";
+import React, { useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import GoogleIcon from "@/components/GoogleIcon";
 import { safeReturnTo } from "@/lib/authReturnTo";
+import { lastSignIn, rememberSignIn } from "@/lib/signInMemory";
 
 function AppleIcon({ className }) {
   return (
@@ -14,27 +15,40 @@ function AppleIcon({ className }) {
 
 // The same Google + Apple choices on Log in and Create account. Both come
 // back to wherever the user was headed (e.g. a group invite link).
+const LastUsed = () => (
+  <span className="absolute -top-2.5 right-3 rounded-full border border-border bg-card px-2 py-0.5 text-[10px] font-semibold leading-none text-foreground shadow-sm">
+    Last used
+  </span>
+);
+
 export default function SocialSignInButtons() {
-  const signIn = (provider) => base44.auth.loginWithProvider(provider, safeReturnTo());
+  const [lastUsed] = useState(() => lastSignIn().method);
+  const signIn = (provider) => {
+    // Only the method is saved on this device (no email or password from Google or Apple).
+    rememberSignIn({ method: provider });
+    base44.auth.loginWithProvider(provider, safeReturnTo());
+  };
 
   return (
     <>
       <Button
         variant="outline"
-        className="w-full h-12 text-sm font-medium mb-3"
+        className="relative w-full h-12 text-sm font-medium mb-3"
         onClick={() => signIn("google")}
       >
         <GoogleIcon className="w-5 h-5 mr-2" />
         Continue with Google
+        {lastUsed === "google" && <LastUsed />}
       </Button>
 
       <Button
         variant="outline"
-        className="w-full h-12 text-sm font-medium mb-6"
+        className="relative w-full h-12 text-sm font-medium mb-6"
         onClick={() => signIn("apple")}
       >
         <AppleIcon className="w-5 h-5 mr-2" />
         Continue with Apple
+        {lastUsed === "apple" && <LastUsed />}
       </Button>
 
       <div className="relative mb-6">

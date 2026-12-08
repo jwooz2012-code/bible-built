@@ -3,13 +3,14 @@ import { Input } from "@/components/ui/input";
 import { Lock, Eye, EyeOff } from "lucide-react";
 
 // Password field with a show/hide toggle, so sign-up needs no "confirm" box.
-export default function PasswordInput({ id, value, onChange, autoComplete, autoFocus, placeholder = "••••••••" }) {
+export default function PasswordInput({ id, name, value, onChange, autoComplete, autoFocus, placeholder = "••••••••" }) {
   const [visible, setVisible] = useState(false);
   return (
     <div className="relative">
       <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
       <Input
         id={id}
+        name={name}
         type={visible ? "text" : "password"}
         autoComplete={autoComplete}
         autoFocus={autoFocus}
