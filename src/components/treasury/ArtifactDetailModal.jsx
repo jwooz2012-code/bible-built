@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Zap, BookOpen } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
-import { ARTIFACT_RARITY_COLORS, RARITY_COST } from '../../data/artifactCatalog.js';
+import { ARTIFACT_RARITY_COLORS, RARITY_COST, gridImage } from '../../data/artifactCatalog.js';
 
 const EMOJI_MAP = {
   'ark-of-the-covenant': '📦',
@@ -22,6 +22,15 @@ export default function ArtifactDetailModal({ artifact, isOwned, isEquipped, has
   const [fullCardView, setFullCardView] = useState(false);
   const [imgError, setImgError] = useState(false);
   const [fullImgError, setFullImgError] = useState(false);
+  // The small copy in the sheet; the full picture only when expanded.
+  const [src, setSrc] = useState(() => gridImage(artifact.image));
+  // Spending XP takes a second tap, so nobody buys by accident.
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => {
+    if (!confirming) return undefined;
+    const t = setTimeout(() => setConfirming(false), 4000);
+    return () => clearTimeout(t);
+  }, [confirming]);
 
   // Use treasury currency cost by rarity; fallback to xpCost for display
   const cost = RARITY_COST[artifact.rarity] ?? artifact.xpCost;
@@ -32,6 +41,8 @@ export default function ArtifactDetailModal({ artifact, isOwned, isEquipped, has
   const boostPct = artifact.xpBoost ? Math.round((artifact.xpBoost - 1) * 100) : null;
 
   const handlePurchase = async () => {
+    if (!confirming) { setConfirming(true); return; }
+    setConfirming(false);
     setLoading(true);
     setError(null);
     try {
@@ -64,10 +75,10 @@ export default function ArtifactDetailModal({ artifact, isOwned, isEquipped, has
   };
 
   return (
-    <div className="fixed inset-0 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4 z-50" onClick={onClose}>
+    <div className="fixed inset-0 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4 z-[70]" onClick={onClose}>
       <div
         className="bg-slate-900 rounded-t-2xl sm:rounded-2xl border border-slate-700 w-full sm:max-w-md max-h-[92vh] overflow-y-auto shadow-2xl"
-        style={{ paddingBottom: 'calc(var(--sab) + 80px)' }}
+        style={{ paddingBottom: 'calc(var(--sab) + 16px)' }}
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -83,31 +94,52 @@ export default function ArtifactDetailModal({ artifact, isOwned, isEquipped, has
 
         <div className="p-5 space-y-4">
           {/* Artifact visual */}
-          <div className="flex flex-col items-center py-4">
+          <div className="flex flex-col items-center pt-1">
             {artifact.image && !imgError ? (
               <button
                 onClick={() => setFullCardView(true)}
                 className="group relative mb-2 cursor-pointer transition-transform hover:scale-105 active:scale-95"
               >
                 <img
-                  src={artifact.image}
+                  src={src}
                   alt={artifact.name}
-                  className={`w-56 object-contain drop-shadow-lg ${!isOwned ? 'grayscale' : ''}`}
-                  onError={() => setImgError(true)}
+                  className={`w-44 object-contain drop-shadow-lg ${!isOwned ? 'grayscale' : ''}`}
+                  onError={() => (src !== artifact.image ? setSrc(artifact.image) : setImgError(true))}
                 />
-                <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/0 transition-all group-hover:bg-black/10">
-                  <div className="scale-0 transition-transform group-hover:scale-100">
-                    <div className="rounded-full bg-white/20 backdrop-blur-sm px-3 py-1 text-xs font-semibold text-white">Click to expand</div>
-                  </div>
-                </div>
               </button>
             ) : (
               <div className="text-7xl mb-2">{emoji}</div>
             )}
+            {artifact.image && !imgError && <p className="text-xs text-slate-500 mb-2">Tap the card to see it full size</p>}
             <div className="flex gap-3 text-sm">
               <span className="text-amber-400 font-bold">{cost.toLocaleString()} XP</span>
               {boostPct && <span className="text-orange-400 font-semibold">+{boostPct}% XP Boost</span>}
             </div>
+          </div>
+
+          {/* Error */}
+          {error && <p className="text-sm text-red-400 bg-red-900/20 border border-red-800/40 rounded-xl p-3">{error}</p>}
+
+          {/* Actions, right under the card */}
+          <div className="space-y-2">
+            {!isOwned ? (
+              <button
+                onClick={handlePurchase}
+                disabled={!canAfford || loading}
+                className={`w-full py-3.5 rounded-xl font-bold text-white transition-all active:scale-95 ${!canAfford ? 'bg-slate-700 opacity-50 cursor-not-allowed' : confirming ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-gradient-to-r from-yellow-500 to-amber-500 hover:from-yellow-400 hover:to-amber-400'}`}
+              >
+                {loading ? 'Purchasing…' : !canAfford ? `Need ${(cost - displayBalance).toLocaleString()} more XP` : confirming ? `Tap again to spend ${cost.toLocaleString()} XP` : `Purchase · ${cost.toLocaleString()} XP`}
+              </button>
+            ) : (
+              <button
+                onClick={handleEquip}
+                disabled={loading}
+                className={`w-full py-3.5 rounded-xl font-bold text-white transition-all active:scale-95 ${isEquipped ? 'bg-slate-700 hover:bg-slate-600' : 'bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400'}`}
+              >
+                {loading ? 'Updating…' : isEquipped ? 'Unequip' : hasOtherEquipped ? '⚡ Swap & Equip' : '⚡ Equip for XP Boost'}
+              </button>
+            )}
+            <p className="text-center text-xs text-slate-500">Your balance: <span className="text-amber-400 font-semibold">{displayBalance.toLocaleString()} XP</span></p>
           </div>
 
           {/* Scripture */}
@@ -143,31 +175,6 @@ export default function ArtifactDetailModal({ artifact, isOwned, isEquipped, has
             </div>
           )}
 
-          {/* Error */}
-          {error && <p className="text-sm text-red-400 bg-red-900/20 border border-red-800/40 rounded-xl p-3">{error}</p>}
-
-          {/* Actions */}
-          <div className="space-y-2 pb-2">
-            {!isOwned ? (
-              <button
-                onClick={handlePurchase}
-                disabled={!canAfford || loading}
-                className={`w-full py-3.5 rounded-xl font-bold text-white transition-all active:scale-95 ${canAfford ? 'bg-gradient-to-r from-yellow-500 to-amber-500 hover:from-yellow-400 hover:to-amber-400' : 'bg-slate-700 opacity-50 cursor-not-allowed'}`}
-              >
-                {loading ? 'Purchasing…' : canAfford ? `Purchase · ${cost.toLocaleString()} XP` : `Need ${(cost - displayBalance).toLocaleString()} more XP`}
-              </button>
-            ) : (
-              <button
-                onClick={handleEquip}
-                disabled={loading}
-                className={`w-full py-3.5 rounded-xl font-bold text-white transition-all active:scale-95 ${isEquipped ? 'bg-slate-700 hover:bg-slate-600' : 'bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400'}`}
-              >
-                {loading ? 'Updating…' : isEquipped ? 'Unequip' : hasOtherEquipped ? '⚡ Swap & Equip' : '⚡ Equip for XP Boost'}
-              </button>
-            )}
-          </div>
-
-          <p className="text-center text-xs text-slate-500">Your balance: <span className="text-amber-400 font-semibold">{displayBalance.toLocaleString()} XP</span></p>
         </div>
       </div>
 

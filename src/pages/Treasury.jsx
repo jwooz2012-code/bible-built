@@ -1,19 +1,18 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Zap } from 'lucide-react';
+import { Zap } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
 import { useWallet } from '@/hooks/useWallet';
-import { artifacts, ARTIFACT_RARITY_COLORS } from '../data/artifactCatalog.js';
+import { artifacts, ARTIFACT_RARITY_COLORS, RARITY_COST } from '../data/artifactCatalog.js';
 import ArtifactCard from '@/components/treasury/ArtifactCard';
 import ArtifactDetailModal from '@/components/treasury/ArtifactDetailModal';
 import { toast } from 'sonner';
+import PageHeader from '@/components/shared/PageHeader';
 import { useQueryClient } from '@tanstack/react-query';
 
 const RARITIES = ['all', 'common', 'rare', 'epic', 'legendary'];
 
 export default function Treasury() {
-  const navigate = useNavigate();
   const { user, updateUser } = useAuth();
   const { wallet, isLoading: walletLoading, totalXp } = useWallet();
   const queryClient = useQueryClient();
@@ -94,16 +93,11 @@ export default function Treasury() {
   const boostPct = Math.round((activeMultiplier - 1) * 100);
 
   return (
-    <div className="min-h-screen bg-slate-950 pb-28">
-      <div className="max-w-lg mx-auto px-4" style={{ paddingTop: 'calc(max(4rem, env(safe-area-inset-top, 0px)) + 0rem)' }}>
-
-        {/* Header */}
-        <div className="flex items-center gap-3 mb-5">
-          <button onClick={() => navigate(-1)} className="h-9 w-9 flex items-center justify-center rounded-xl bg-slate-800 text-slate-300 hover:text-white">
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <h1 className="text-xl font-bold text-white">Artifact Treasury</h1>
-        </div>
+    <div className="min-h-screen pb-28">
+      {/* The Treasury is always dark: this fills the whole screen, top included, in either theme. */}
+      <div className="fixed inset-0 bg-slate-950" aria-hidden="true" />
+      <div className="relative max-w-lg mx-auto px-4">
+        <PageHeader title="Artifact Treasury" subtitle="Spend XP on artifacts that boost your XP" titleSize="text-[26px] leading-tight" onDark />
 
         {/* Wallet Hero Card */}
         <div className="rounded-2xl border border-slate-700/60 bg-gradient-to-br from-slate-800 to-slate-900 p-4 mb-4">
@@ -166,6 +160,7 @@ export default function Treasury() {
                   artifact={artifact}
                   isOwned={!!ownedMap[artifact.artifactId]}
                   isEquipped={equippedSet.has(artifact.artifactId)}
+                  canAfford={totalXp >= (RARITY_COST[artifact.rarity] ?? artifact.xpCost)}
                   onClick={() => setSelected(artifact)}
                 />
               ))}
