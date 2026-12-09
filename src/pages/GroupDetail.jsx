@@ -1,13 +1,17 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Users, Check, Flame, BookOpen, Target, UserPlus, Share2, Pencil } from 'lucide-react';
+import { ArrowLeft, Users, Check, Flame, BookOpen, Target, UserPlus, Share2, Pencil, MoreHorizontal, LogOut, Trash2 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
 import { useTheme } from '@/components/ThemeProvider';
 import { toast } from 'sonner';
 import { AvatarDisplay } from '@/components/profile/AvatarPicker';
 import GroupEditSheet from '@/components/group/GroupEditSheet';
+import { triggerHaptic } from '@/components/utils/haptics';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { friendsPageKey } from '@/components/social/useFriendsPage';
 import { groupByDateKey, computeStreakWithGrace } from '@/components/trackers/deriveStats';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
 import CommunityFeed from '@/components/community/CommunityFeed';
@@ -17,7 +21,7 @@ import WeeklyRecapCard from '@/components/social/WeeklyRecapCard';
 import GroupBoards from '@/components/group/GroupBoards';
 import GroupSectionTabs from '@/components/group/GroupSectionTabs';
 import { boardHasNew } from '@/components/group/boardSeen';
-import { useGroupData, groupDataKey, myGroupsKey, isSummary, isPrivateGroupError } from '@/components/group/useGroupData';
+import { useGroupData, groupDataKey, myGroupsKey, isSummary, isPrivateGroupError, forgetSavedGroup } from '@/components/group/useGroupData';
 
 // The section each group last had open, remembered on this device.
 const SECTIONS = ['leaders', 'takeaway', 'prayer', 'activity'];
@@ -352,6 +356,37 @@ export default function GroupDetail() {
     }
   };
 
+  // Leaving (members) or deleting (the leader): asked to confirm first; nobody is notified.
+  const [exitAction, setExitAction] = useState(null); // 'leave' | 'delete'
+  const [exiting, setExiting] = useState(false);
+  const exitGroup = async () => {
+    const action = exitAction;
+    if (!action || exiting) return;
+    const name = group?.name ?? groupName;
+    setExiting(true);
+    try {
+      const res = await base44.functions.invoke(action === 'delete' ? 'deleteGroup' : 'leaveGroup', { groupId });
+      if (res?.data?.error) throw new Error(res.data.error);
+      // Take the group off this device's lists straight away; the Friends tab refreshes after.
+      const notThis = (list) => (list ?? []).filter((g) => g.id !== groupId);
+      queryClient.setQueryData(friendsPageKey(user?.id), (d) => d && { ...d, groups: notThis(d.groups) });
+      queryClient.setQueryData(myGroupsKey(user?.id), (list) => list && notThis(list));
+      queryClient.removeQueries({ queryKey: groupDataKey(groupId) });
+      forgetSavedGroup(user?.id, groupId);
+      if ((user?.groupIds ?? []).includes(groupId)) updateUser({ groupIds: user.groupIds.filter((id) => id !== groupId) });
+      queryClient.invalidateQueries({ queryKey: friendsPageKey(user?.id) });
+      queryClient.invalidateQueries({ queryKey: ['groupSearch', user?.id] }); // group search results
+      triggerHaptic();
+      toast(action === 'delete' ? `Deleted ${name}` : `You left ${name}`);
+      setExitAction(null);
+      navigate('/social', { replace: true });
+    } catch {
+      toast.error(action === 'delete' ? "Couldn't delete this group. Try again." : "Couldn't leave this group. Try again.");
+    } finally {
+      setExiting(false);
+    }
+  };
+
   const { energyMode } = useTheme();
   const isOwner = group?.ownerId === user?.id;
   // Only members can cheer here (the server enforces the same rule).
@@ -423,6 +458,30 @@ export default function GroupDetail() {
           onSaved={(updated) => setGroup(updated)}
         />
       )}
+      <AlertDialog open={!!exitAction} onOpenChange={(open) => { if (!open && !exiting) setExitAction(null); }}>
+        <AlertDialogContent className="w-[calc(100%-2rem)] rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{exitAction === 'delete' ? `Delete ${group?.name ?? 'this group'}?` : `Leave ${group?.name ?? 'this group'}?`}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {exitAction === 'delete'
+                ? "This removes the group for everyone, along with its takeaways and prayer requests. Members won't be notified, and everyone keeps their own reading. This can't be undone."
+                : "You'll stop seeing this group and its boards. Nobody is notified, your reading stays the same, and you can join again later with an invite."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={exiting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => { e.preventDefault(); exitGroup(); }}
+              disabled={exiting}
+              className="bg-red-600 text-white hover:bg-red-700"
+            >
+              {exitAction === 'delete'
+                ? (exiting ? 'Deleting…' : 'Delete group')
+                : (exiting ? 'Leaving…' : 'Leave group')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {/* Remove member confirm dialog */}
       {confirmRemove && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-6">
@@ -479,6 +538,27 @@ export default function GroupDetail() {
             </div>
             <p className="text-xs text-muted-foreground">👥 {members.length} members</p>
           </div>
+          {(isOwner || (!preview && isMember)) && (
+            // Not modal, so the confirm dialog it opens isn't left blocked by the closing menu.
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger
+                aria-label="Group options"
+                className="h-9 w-9 flex items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground transition-colors shrink-0"
+              >
+                <MoreHorizontal className="w-5 h-5" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-[170px]">
+                <DropdownMenuItem
+                  onSelect={() => setExitAction(isOwner ? 'delete' : 'leave')}
+                  className="text-red-600 focus:text-red-600 dark:text-red-400 dark:focus:text-red-400"
+                >
+                  {isOwner
+                    ? <><Trash2 className="w-4 h-4 mr-2" /> Delete group</>
+                    : <><LogOut className="w-4 h-4 mr-2" /> Leave group</>}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
         {/* Action buttons below header — owner only */}
         {isOwner && (
