@@ -608,7 +608,7 @@ export default function Home() {
               <button
                 onClick={() => setSelectedTestamentFilter('OT')}
                 aria-label={testamentCompletions.OT > 0 ? `Old Testament, read ${testamentCompletions.OT} ${testamentCompletions.OT === 1 ? 'time' : 'times'}` : undefined}
-                className="relative flex-1 h-10 text-sm font-semibold rounded-xl transition-all"
+                className="relative flex-1 min-w-0 h-10 text-sm max-[359px]:text-xs font-semibold rounded-xl transition-all whitespace-nowrap"
                 style={selectedTestamentFilter === 'OT' ? {
                   background: 'rgba(34,197,94,0.12)',
                   border: '2px solid #22C55E',
@@ -620,13 +620,14 @@ export default function Home() {
                   color: 'hsl(var(--muted-foreground))'
                 }}
               >
-                Old Testament
-                {testamentCompletions.OT > 0 && <CompletionBadge count={testamentCompletions.OT} corner />}
+                {/* With a count, the label moves a little left so it never runs under the circle. */}
+                <span className={testamentCompletions.OT > 0 ? 'inline-block pr-6' : undefined}>Old Testament</span>
+                {testamentCompletions.OT > 0 && <CompletionBadge count={testamentCompletions.OT} className="absolute right-1.5 top-1/2 -translate-y-1/2" />}
               </button>
               <button
                 onClick={() => setSelectedTestamentFilter('NT')}
                 aria-label={testamentCompletions.NT > 0 ? `New Testament, read ${testamentCompletions.NT} ${testamentCompletions.NT === 1 ? 'time' : 'times'}` : undefined}
-                className="relative flex-1 h-10 text-sm font-semibold rounded-xl transition-all"
+                className="relative flex-1 min-w-0 h-10 text-sm max-[359px]:text-xs font-semibold rounded-xl transition-all whitespace-nowrap"
                 style={selectedTestamentFilter === 'NT' ? {
                   background: 'rgba(34,197,94,0.12)',
                   border: '2px solid #22C55E',
@@ -638,8 +639,9 @@ export default function Home() {
                   color: 'hsl(var(--muted-foreground))'
                 }}
               >
-                New Testament
-                {testamentCompletions.NT > 0 && <CompletionBadge count={testamentCompletions.NT} corner />}
+                {/* With a count, the label moves a little left so it never runs under the circle. */}
+                <span className={testamentCompletions.NT > 0 ? 'inline-block pr-6' : undefined}>New Testament</span>
+                {testamentCompletions.NT > 0 && <CompletionBadge count={testamentCompletions.NT} className="absolute right-1.5 top-1/2 -translate-y-1/2" />}
               </button>
             </div>
           </>
