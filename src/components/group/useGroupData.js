@@ -59,6 +59,9 @@ function forget(userId, groupId) {
   }
 }
 
+/** Drops the device's saved copy of a group (after leaving or deleting it). */
+export const forgetSavedGroup = (userId, groupId) => { if (userId && groupId) forget(userId, groupId); };
+
 function save(userId, groupId, data) {
   // Only the compact summary is worth keeping; a non-member's view isn't kept at all.
   if (data?.preview) { forget(userId, groupId); return; }
