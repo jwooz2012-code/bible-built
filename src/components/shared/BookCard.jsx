@@ -11,15 +11,14 @@ function tierStyle(count) {
 }
 
 // The read-through count circle on book tiles and the testament buttons.
-// `corner`: the chapter tiles' style, a smaller circle sitting on the top-right corner.
-export function CompletionBadge({ count, className = '', corner = false }) {
+export function CompletionBadge({ count, className = '' }) {
   const tier = tierStyle(count);
   return (
     <div
-      className={`rounded-full flex items-center justify-center shrink-0 ${corner ? 'absolute -top-1.5 -right-1.5 w-5 h-5' : 'w-[22px] h-[22px]'} ${className}`}
-      style={{ background: tier.bg, border: `1.5px solid ${tier.border}`, boxShadow: corner ? tier.shadow.replace('0 2px 8px', '0 2px 6px') : tier.shadow }}
+      className={`rounded-full flex items-center justify-center w-[22px] h-[22px] shrink-0 ${className}`}
+      style={{ background: tier.bg, border: `1.5px solid ${tier.border}`, boxShadow: tier.shadow }}
     >
-      <span className={`text-[10px] leading-none ${corner ? 'font-black' : 'font-bold'}`} style={{ color: '#fff', lineHeight: 1 }}>
+      <span className="text-[10px] font-bold leading-none" style={{ color: '#fff', lineHeight: 1 }}>
         {count}
       </span>
     </div>
