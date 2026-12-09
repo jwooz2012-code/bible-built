@@ -11,7 +11,7 @@ import AuthRecoveryScreen from '@/components/auth/AuthRecoveryScreen';
 
 import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
-import BookCard from '@/components/shared/BookCard';
+import BookCard, { CompletionBadge } from '@/components/shared/BookCard';
 import ChapterTile from '@/components/shared/ChapterTile';
 import WeekView from '@/components/shared/WeekView';
 import { BIBLE_BOOKS, generateChapterId } from '@/components/bible/bibleData';
@@ -429,6 +429,14 @@ export default function Home() {
 
   const getBookStats = (book) => bookStatsMap[book.index] || { completions: 0, passRead: 0 };
 
+  // Times every chapter of every book in a testament has been read: the lowest book count.
+  const testamentCompletions = useMemo(() => {
+    const lowest = (testament) => Math.min(
+      ...BIBLE_BOOKS.filter((book) => book.testament === testament).map((book) => bookStatsMap[book.index]?.completions ?? 0)
+    );
+    return { OT: lowest('OT'), NT: lowest('NT') };
+  }, [bookStatsMap]);
+
   const getChapterStats = (bookIndex, chapter) => {
     const chapterId = generateChapterId(bookIndex, chapter);
     const confirmedCount = chapterStatsMap[chapterId] || 0;
@@ -599,7 +607,8 @@ export default function Home() {
             <div className="flex gap-2 mb-5">
               <button
                 onClick={() => setSelectedTestamentFilter('OT')}
-                className="flex-1 h-10 text-sm font-semibold rounded-xl transition-all"
+                aria-label={testamentCompletions.OT > 0 ? `Old Testament, read ${testamentCompletions.OT} ${testamentCompletions.OT === 1 ? 'time' : 'times'}` : undefined}
+                className="flex-1 h-10 text-sm font-semibold rounded-xl transition-all flex items-center justify-center gap-2"
                 style={selectedTestamentFilter === 'OT' ? {
                   background: 'rgba(34,197,94,0.12)',
                   border: '2px solid #22C55E',
@@ -612,10 +621,12 @@ export default function Home() {
                 }}
               >
                 Old Testament
+                {testamentCompletions.OT > 0 && <CompletionBadge count={testamentCompletions.OT} />}
               </button>
               <button
                 onClick={() => setSelectedTestamentFilter('NT')}
-                className="flex-1 h-10 text-sm font-semibold rounded-xl transition-all"
+                aria-label={testamentCompletions.NT > 0 ? `New Testament, read ${testamentCompletions.NT} ${testamentCompletions.NT === 1 ? 'time' : 'times'}` : undefined}
+                className="flex-1 h-10 text-sm font-semibold rounded-xl transition-all flex items-center justify-center gap-2"
                 style={selectedTestamentFilter === 'NT' ? {
                   background: 'rgba(34,197,94,0.12)',
                   border: '2px solid #22C55E',
@@ -628,6 +639,7 @@ export default function Home() {
                 }}
               >
                 New Testament
+                {testamentCompletions.NT > 0 && <CompletionBadge count={testamentCompletions.NT} />}
               </button>
             </div>
           </>

@@ -3,8 +3,10 @@ import PageHeader from '@/components/shared/PageHeader';
 import WeeklyRecapCard from '@/components/social/WeeklyRecapCard';
 import NotificationsBell from '@/components/notifications/NotificationsBell';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { useFriendsPage, friendStreak } from '@/components/social/useFriendsPage';
-import { Users, Plus, X, Check, ChevronRight, RefreshCw, Sparkles, Copy, CheckCheck } from 'lucide-react';
+import { useFriendsPage, friendStreak, friendsPageKey } from '@/components/social/useFriendsPage';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { Users, Plus, X, Check, ChevronRight, RefreshCw, Sparkles, Copy, CheckCheck, MoreHorizontal, UserMinus, User } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { base44 } from '@/api/base44Client';
 import { AvatarDisplay } from '@/components/profile/AvatarPicker';
@@ -23,15 +25,16 @@ import FindFriends, { GroupSuggestions } from '@/components/social/FindFriends';
 import FindGroups from '@/components/social/FindGroups';
 
 // ── Friend Card with Dynamic Streak ────────────────────────────
-function FriendCard({ friend, index, readToday, book, streak }) {
+function FriendCard({ friend, index, readToday, book, streak, onRemove }) {
   const navigate = useNavigate();
+  const name = friend.displayName || friend.full_name || 'Member';
 
   return (
     <motion.div
       initial={{ opacity: 0, x: -8 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ delay: index * 0.05 }}
-      className="flex items-center gap-2 pr-3 rounded-2xl border border-border bg-card"
+      className="flex items-center gap-1 pr-1.5 rounded-2xl border border-border bg-card"
     >
       <button
         onClick={() => navigate(`/user-detail?id=${friend.id}`)}
@@ -45,7 +48,7 @@ function FriendCard({ friend, index, readToday, book, streak }) {
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
-            <p className="text-sm font-bold text-foreground truncate">{friend.displayName || friend.full_name || 'Member'}</p>
+            <p className="text-sm font-bold text-foreground truncate">{name}</p>
             {streak > 0 && (
               <span className="text-xs text-orange-500 font-semibold shrink-0">🔥 {streak}d</span>
             )}
@@ -56,6 +59,23 @@ function FriendCard({ friend, index, readToday, book, streak }) {
         </div>
       </button>
       <CheerButton toUser={friend} />
+      {/* Not modal, so the confirm dialog it opens isn't left blocked by the closing menu. */}
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger
+          aria-label={`More options for ${name}`}
+          className="h-9 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors shrink-0"
+        >
+          <MoreHorizontal className="w-5 h-5" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-[170px]">
+          <DropdownMenuItem onSelect={() => navigate(`/user-detail?id=${friend.id}`)}>
+            <User className="w-4 h-4 mr-2" /> View profile
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onRemove(friend)} className="text-red-600 focus:text-red-600 dark:text-red-400 dark:focus:text-red-400">
+            <UserMinus className="w-4 h-4 mr-2" /> Remove friend
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </motion.div>
   );
 }
@@ -179,6 +199,29 @@ export default function Social() {
     refresh();
   };
 
+  // Remove a friend: asked to confirm first; the other person isn't notified.
+  const [friendToRemove, setFriendToRemove] = useState(null);
+  const [removingFriend, setRemovingFriend] = useState(false);
+  const removeFriend = async () => {
+    const friend = friendToRemove;
+    if (!friend || removingFriend) return;
+    setRemovingFriend(true);
+    try {
+      const res = await base44.functions.invoke('removeFriend', { friendId: friend.id });
+      if (res?.data?.error) throw new Error(res.data.error);
+      // Take them off the list straight away; the refresh below confirms it.
+      queryClient.setQueryData(friendsPageKey(user?.id), (data) => data && { ...data, friends: (data.friends ?? []).filter((f) => f.id !== friend.id) });
+      triggerHaptic();
+      toast(`Removed ${friend.displayName || friend.full_name || 'them'} from your friends`);
+      setFriendToRemove(null);
+      refresh();
+    } catch {
+      toast.error("Couldn't remove this friend. Try again.");
+    } finally {
+      setRemovingFriend(false);
+    }
+  };
+
   const declineRequest = async (friendship) => {
     // Re-check first: if it was already accepted (e.g. from the bell), don't delete the friendship.
     try {
@@ -280,11 +323,32 @@ export default function Social() {
             {[...friends]
               .sort((a, b) => readToday.has(b.id) - readToday.has(a.id))
               .map((f, i) => (
-                <FriendCard key={f.id} friend={f} index={i} readToday={readToday.has(f.id)} book={todaysBooks.get(f.id)} streak={friendStreak(pageData, f.id, todayKey)} />
+                <FriendCard key={f.id} friend={f} index={i} readToday={readToday.has(f.id)} book={todaysBooks.get(f.id)} streak={friendStreak(pageData, f.id, todayKey)} onRemove={setFriendToRemove} />
               ))}
           </div>
         )}
       </div>
+
+      <AlertDialog open={!!friendToRemove} onOpenChange={(open) => { if (!open && !removingFriend) setFriendToRemove(null); }}>
+        <AlertDialogContent className="w-[calc(100%-2rem)] rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {friendToRemove?.displayName || friendToRemove?.full_name || 'this friend'}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You'll no longer see each other in Friends or the activity feed. They won't be notified, and you can add each other again anytime.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={removingFriend}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => { e.preventDefault(); removeFriend(); }}
+              disabled={removingFriend}
+              className="bg-red-600 text-white hover:bg-red-700"
+            >
+              {removingFriend ? 'Removing…' : 'Remove'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Suggestions, last */}
       <GroupSuggestions userId={user?.id} onFriendsChanged={refresh} header={<SectionHeader title="People from your groups" />} />
