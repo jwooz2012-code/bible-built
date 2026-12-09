@@ -1,6 +1,30 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 
+// Colour steps up with each read-through: 1 black, 2 green, 3 purple, 4 orange, 5+ blue.
+function tierStyle(count) {
+  if (count >= 5) return { bg: 'linear-gradient(135deg, #3B82F6, #06B6D4)', border: 'rgba(59,130,246,0.5)', shadow: '0 2px 8px rgba(59,130,246,0.5)' };
+  if (count === 4) return { bg: 'linear-gradient(135deg, #F59E0B, #F97316)', border: 'rgba(245,158,11,0.5)', shadow: '0 2px 8px rgba(249,115,22,0.55)' };
+  if (count === 3) return { bg: 'linear-gradient(135deg, #8B5CF6, #6366F1)', border: 'rgba(139,92,246,0.5)', shadow: '0 2px 8px rgba(139,92,246,0.55)' };
+  if (count === 2) return { bg: 'linear-gradient(135deg, #22C55E, #10B981)', border: 'rgba(34,197,94,0.5)', shadow: '0 2px 8px rgba(34,197,94,0.5)' };
+  return { bg: 'linear-gradient(135deg, #1a1a1a, #3a3a3a)', border: 'rgba(255,255,255,0.25)', shadow: '0 2px 8px rgba(0,0,0,0.4)' };
+}
+
+// The read-through count circle on book tiles and the testament buttons.
+export function CompletionBadge({ count, className = '' }) {
+  const tier = tierStyle(count);
+  return (
+    <div
+      className={`rounded-full flex items-center justify-center w-[22px] h-[22px] shrink-0 ${className}`}
+      style={{ background: tier.bg, border: `1.5px solid ${tier.border}`, boxShadow: tier.shadow }}
+    >
+      <span className="text-[10px] font-bold leading-none" style={{ color: '#fff', lineHeight: 1 }}>
+        {count}
+      </span>
+    </div>
+  );
+}
+
 // `tile`: the Home book grid's tile, where a long name wraps onto two lines instead of being cut off.
 export default function BookCard({ book, completions, chaptersRead = 0, onClick, compact = false, tile = false }) {
   // Progress through the current read-through; a finished book with no new pass started shows full.
@@ -30,27 +54,9 @@ export default function BookCard({ book, completions, chaptersRead = 0, onClick,
         e.currentTarget.style.borderColor = 'hsl(var(--border))';
       }}
     >
-      {completions > 0 && (() => {
-        const tierStyles = completions >= 5
-          ? { bg: 'linear-gradient(135deg, #3B82F6, #06B6D4)', border: 'rgba(59,130,246,0.5)', shadow: '0 2px 8px rgba(59,130,246,0.5)' }
-          : completions === 4
-          ? { bg: 'linear-gradient(135deg, #F59E0B, #F97316)', border: 'rgba(245,158,11,0.5)', shadow: '0 2px 8px rgba(249,115,22,0.55)' }
-          : completions === 3
-          ? { bg: 'linear-gradient(135deg, #8B5CF6, #6366F1)', border: 'rgba(139,92,246,0.5)', shadow: '0 2px 8px rgba(139,92,246,0.55)' }
-          : completions === 2
-          ? { bg: 'linear-gradient(135deg, #22C55E, #10B981)', border: 'rgba(34,197,94,0.5)', shadow: '0 2px 8px rgba(34,197,94,0.5)' }
-          : { bg: 'linear-gradient(135deg, #1a1a1a, #3a3a3a)', border: 'rgba(255,255,255,0.25)', shadow: '0 2px 8px rgba(0,0,0,0.4)' };
-        return (
-          <div
-            className={`absolute rounded-full flex items-center justify-center z-20 top-1.5 right-1.5 w-[22px] h-[22px]`}
-            style={{ background: tierStyles.bg, border: `1.5px solid ${tierStyles.border}`, boxShadow: tierStyles.shadow }}
-          >
-            <span className="text-[10px] font-bold leading-none" style={{ color: '#fff', lineHeight: 1 }}>
-              {completions}
-            </span>
-          </div>
-        );
-      })()}
+      {completions > 0 && (
+        <CompletionBadge count={completions} className="absolute z-20 top-1.5 right-1.5" />
+      )}
       <div className="relative z-10 flex items-center h-full">
         <div className={`flex flex-col w-full ${tile ? '' : compact ? 'pr-7' : 'pr-8'}`}>
           {tile ? (
