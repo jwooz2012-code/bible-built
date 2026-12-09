@@ -608,7 +608,7 @@ export default function Home() {
               <button
                 onClick={() => setSelectedTestamentFilter('OT')}
                 aria-label={testamentCompletions.OT > 0 ? `Old Testament, read ${testamentCompletions.OT} ${testamentCompletions.OT === 1 ? 'time' : 'times'}` : undefined}
-                className="flex-1 h-10 text-sm font-semibold rounded-xl transition-all flex items-center justify-center gap-2"
+                className="relative flex-1 h-10 text-sm font-semibold rounded-xl transition-all"
                 style={selectedTestamentFilter === 'OT' ? {
                   background: 'rgba(34,197,94,0.12)',
                   border: '2px solid #22C55E',
@@ -621,12 +621,12 @@ export default function Home() {
                 }}
               >
                 Old Testament
-                {testamentCompletions.OT > 0 && <CompletionBadge count={testamentCompletions.OT} />}
+                {testamentCompletions.OT > 0 && <CompletionBadge count={testamentCompletions.OT} corner />}
               </button>
               <button
                 onClick={() => setSelectedTestamentFilter('NT')}
                 aria-label={testamentCompletions.NT > 0 ? `New Testament, read ${testamentCompletions.NT} ${testamentCompletions.NT === 1 ? 'time' : 'times'}` : undefined}
-                className="flex-1 h-10 text-sm font-semibold rounded-xl transition-all flex items-center justify-center gap-2"
+                className="relative flex-1 h-10 text-sm font-semibold rounded-xl transition-all"
                 style={selectedTestamentFilter === 'NT' ? {
                   background: 'rgba(34,197,94,0.12)',
                   border: '2px solid #22C55E',
@@ -639,7 +639,7 @@ export default function Home() {
                 }}
               >
                 New Testament
-                {testamentCompletions.NT > 0 && <CompletionBadge count={testamentCompletions.NT} />}
+                {testamentCompletions.NT > 0 && <CompletionBadge count={testamentCompletions.NT} corner />}
               </button>
             </div>
           </>
