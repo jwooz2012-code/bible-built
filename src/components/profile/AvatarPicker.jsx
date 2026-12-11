@@ -14,6 +14,24 @@ const DEFAULT_AVATARS = [
   { id: 'F', bg: 'from-blue-700 to-blue-900', text: 'text-white' },
 ];
 
+// Soft background and text colors for initials avatars, readable in light and dark mode.
+const SOFT_TINTS = [
+  'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200',
+  'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200',
+  'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200',
+  'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200',
+  'bg-violet-100 text-violet-800 dark:bg-violet-500/20 dark:text-violet-200',
+  'bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-200',
+  'bg-orange-100 text-orange-800 dark:bg-orange-500/20 dark:text-orange-200',
+  'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200',
+];
+function softTint(seed) {
+  const text = String(seed ?? '');
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+  return SOFT_TINTS[hash % SOFT_TINTS.length];
+}
+
 function Sheet({ onClose, children }) {
   return (
     <motion.div
@@ -211,13 +229,13 @@ export function AvatarDisplay({ initials, avatarData, size = 64 }) {
     );
   }
 
-  // Fallback: initials
+  // Fallback (no picture chosen): initials on a soft color that's the same for a person everywhere.
   return (
     <div
-      className="rounded-full bg-secondary border border-border flex items-center justify-center flex-shrink-0"
+      className={`rounded-full border border-border/60 flex items-center justify-center flex-shrink-0 ${softTint(avatarData?.id ?? initials)}`}
       style={{ width: size, height: size }}
     >
-      <span className="font-bold text-foreground" style={{ fontSize: size * 0.32 }}>{initials}</span>
+      <span className="font-bold" style={{ fontSize: size * 0.32 }}>{initials}</span>
     </div>
   );
 }
