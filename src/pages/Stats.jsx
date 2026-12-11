@@ -148,7 +148,8 @@ export default function Stats() {
         <PageHeader title="Statistics" subtitle="Your reading at a glance" />
 
         {/* Quick links to each part of a long page. */}
-        <nav aria-label="Jump to section" className="flex gap-2 overflow-x-auto -mx-5 px-5 pb-1 mb-5" style={{ scrollbarWidth: 'none' }}>
+        {/* Shares the width evenly so every link fits on screen, styled like the Friends tabs. */}
+        <nav aria-label="Jump to section" className="flex gap-1 mb-5 bg-muted rounded-2xl p-1">
           {[
             ['overview-section', 'Overview'],
             ...(showChallenges ? [['challenges-section', 'Challenges']] : []),
@@ -163,8 +164,7 @@ export default function Stats() {
                 const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
                 document.getElementById(id)?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
               }}
-              className="flex-shrink-0 px-3.5 py-1.5 text-[13px] font-semibold text-foreground/80 transition-colors active:scale-95"
-              style={{ borderRadius: 999, background: 'hsl(var(--secondary))', border: '1px solid hsl(var(--border)/0.7)' }}
+              className="flex-auto min-w-0 h-9 px-1.5 max-[359px]:px-0.5 rounded-xl text-xs max-[359px]:text-[10.5px] font-semibold whitespace-nowrap text-muted-foreground transition-all hover:text-foreground active:bg-card active:text-foreground active:scale-[0.97]"
             >
               {label}
             </button>

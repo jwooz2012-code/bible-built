@@ -187,3 +187,19 @@
   padding-bottom: calc(env(safe-area-inset-bottom) + 16px);
   background: linear-gradient(to top, hsl(var(--background)) 78%, hsl(var(--background) / 0));
 }
+
+/* One gentle press effect for everything tappable, so the whole app feels alike.
+   Uses the `scale` property, which adds to (rather than replaces) any transform an
+   element already has. Skips things that already have their own press effect,
+   disabled controls, switches, sliders and menu items; `data-no-press` opts out.
+   Zero specificity, so an element's own transition classes still win. */
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, a[href], [role="button"]):where(:not(:disabled, [aria-disabled="true"], [role="switch"], [role="slider"], [role="menuitem"], [data-no-press], [class*="active:scale"], [style*="transform"])) {
+    transition-property: scale, color, background-color, border-color, box-shadow, opacity;
+    transition-duration: 120ms;
+    transition-timing-function: ease-out;
+  }
+  :where(button, a[href], [role="button"]):where(:not(:disabled, [aria-disabled="true"], [role="switch"], [role="slider"], [role="menuitem"], [data-no-press], [class*="active:scale"], [style*="transform"])):active {
+    scale: 0.97;
+  }
+}
