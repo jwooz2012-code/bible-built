@@ -295,6 +295,7 @@ export default function Settings() {
             <CardContent className="space-y-2">
               <Button
                 onClick={() => navigate('/tour', { state: { returnTo: '/settings' } })}
+                variant="brand"
                 className="w-full"
               >
                 Take the Tour

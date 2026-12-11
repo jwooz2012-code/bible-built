@@ -43,10 +43,12 @@ export default function ChapterTile({ chapter, timesRead, onClick, disabled, cha
   };
 
   const getDefaultTileStyle = () => {
+    // Read: a soft green, the same green as the book tiles' progress line.
     if (timesRead > 0) {
+      const dark = resolvedTheme === 'dark';
       return {
-        background: 'hsl(var(--accent))',
-        borderColor: 'hsl(var(--accent))',
+        background: dark ? 'rgba(34,197,94,0.14)' : 'rgba(34,197,94,0.10)',
+        borderColor: dark ? 'rgba(74,222,128,0.45)' : 'rgba(22,163,74,0.40)',
         borderWidth: '1.5px'
       };
     }
@@ -106,9 +108,11 @@ export default function ChapterTile({ chapter, timesRead, onClick, disabled, cha
       <span
         className="text-base font-semibold leading-none"
         style={{ 
-          color: energyMode && timesRead > 0 
-            ? '#FFFFFF' 
-            : 'hsl(var(--foreground))' 
+          color: energyMode && timesRead > 0
+            ? '#FFFFFF'
+            : timesRead > 0
+            ? (resolvedTheme === 'dark' ? '#86EFAC' : '#15803D')
+            : 'hsl(var(--foreground))'
         }}>
         {chapter}
       </span>

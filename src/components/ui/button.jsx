@@ -19,6 +19,9 @@ const buttonVariants = cva(
           "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
+        // The app's green for a screen's main action (same as Home's Mark Complete).
+        brand:
+          "bg-gradient-to-br from-green-600 to-green-500 text-white font-semibold shadow-sm shadow-green-600/25 hover:brightness-105",
       },
       size: {
         default: "h-9 px-4 py-2",

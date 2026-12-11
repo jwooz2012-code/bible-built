@@ -173,6 +173,7 @@ export default function ChristmasCountdown({ date }) {
     triggerHaptic();
     if (prefersReducedMotion()) return;
     controls.start({ rotate: [0, -5, 5, -3, 3, 0], transition: { duration: 0.6 } });
+    window.dispatchEvent(new Event('biblebuilt:snow')); // a flurry of snow over Home (HomeSnow)
     const rect = treeRef.current?.getBoundingClientRect();
     if (!rect) return;
     confetti({
