@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/lib/AuthContext';
-import { Compass, Settings, ChevronRight, Check } from 'lucide-react';
+import { Compass, Settings, ChevronRight, Check, BookOpen } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { createPageUrl } from '@/utils';
@@ -121,9 +121,10 @@ export default function PlansPage() {
                   No reading assigned for today
                 </div>
               )}
-              <Button 
+              <Button
                 size="lg"
-                className="w-full text-base h-12" 
+                variant="brand"
+                className="w-full text-base h-12 rounded-xl"
                 onClick={() => navigate(createPageUrl('Home'))}
               >
                 Continue Today
@@ -131,13 +132,21 @@ export default function PlansPage() {
             </>
           ) : (
             <>
-              <div className="text-xl font-semibold text-muted-foreground mb-1">No Active Plan</div>
-              <div className="text-sm text-muted-foreground/80 mb-5">
-                Start a new plan to begin tracking your reading
+              <div className="flex items-start gap-3.5 mb-5">
+                <div className="w-11 h-11 rounded-2xl bg-green-500/10 text-green-600 dark:text-green-400 flex items-center justify-center shrink-0">
+                  <BookOpen className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xl font-bold text-foreground mb-0.5">Start a reading plan</div>
+                  <div className="text-sm text-muted-foreground">
+                    Pick books, people or themes, and we'll lay out each day's reading for you.
+                  </div>
+                </div>
               </div>
-              <Button 
+              <Button
                 size="lg"
-                className="w-full text-base h-12" 
+                variant="brand"
+                className="w-full text-base h-12 rounded-xl"
                 onClick={() => navigate(createPageUrl('CustomPlanBuilder'))}
               >
                 Choose a Plan
