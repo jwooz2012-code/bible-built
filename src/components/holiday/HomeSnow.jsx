@@ -4,26 +4,29 @@ import { useHolidayDecor } from './holidaySeason';
 import { useTheme } from '@/components/ThemeProvider';
 
 // Snowfall over Home the first time it opens in each app session, and again for a few
-// seconds whenever the Christmas tree is tapped (ChristmasCountdown sends `biblebuilt:snow`).
+// moment whenever the Christmas tree is tapped (ChristmasCountdown sends `biblebuilt:snow`).
 // It fades out on its own and never blocks a tap. Hidden for Reduce Motion (see index.css).
 const SESSION_KEY = 'bb_home_snow_shown';
 export const SNOW_EVENT = 'biblebuilt:snow';
-const SHOW_MS = 8000;
-const FLURRY_MS = 5000;
+const SHOW_MS = 8000;  // when Home first opens
 const FADE_MS = 2000;
+const FLURRY_MS = 1800; // a quick burst when the tree is tapped
+const FLURRY_FADE_MS = 900;
 
 export default function HomeSnow() {
   const { showDecor } = useHolidayDecor();
   const { resolvedTheme } = useTheme();
   const [phase, setPhase] = useState('off'); // off → falling → fading → off
+  const [fadeMs, setFadeMs] = useState(FADE_MS);
   const timers = useRef([]);
 
-  const fall = useCallback((ms) => {
+  const fall = useCallback((ms, fade) => {
     timers.current.forEach(clearTimeout);
+    setFadeMs(fade);
     setPhase('falling');
     timers.current = [
       setTimeout(() => setPhase('fading'), ms),
-      setTimeout(() => setPhase('off'), ms + FADE_MS),
+      setTimeout(() => setPhase('off'), ms + fade),
     ];
   }, []);
 
@@ -37,12 +40,12 @@ export default function HomeSnow() {
     } catch {
       // Private mode etc.: still show it once for this page load.
     }
-    fall(SHOW_MS);
+    fall(SHOW_MS, FADE_MS);
   }, [showDecor, fall]);
 
   useEffect(() => {
     if (!showDecor) return undefined;
-    const onSnow = () => fall(FLURRY_MS);
+    const onSnow = () => fall(FLURRY_MS, FLURRY_FADE_MS);
     window.addEventListener(SNOW_EVENT, onSnow);
     return () => window.removeEventListener(SNOW_EVENT, onSnow);
   }, [showDecor, fall]);
@@ -53,9 +56,9 @@ export default function HomeSnow() {
       aria-hidden="true"
       data-home-snow
       className="fixed inset-0 pointer-events-none z-[55]"
-      style={{ opacity: phase === 'fading' ? 0 : 1, transition: `opacity ${FADE_MS}ms ease` }}
+      style={{ opacity: phase === 'fading' ? 0 : 1, transition: `opacity ${fadeMs}ms ease` }}
     >
-      <Snowfall count={44} soft light={resolvedTheme !== 'dark'} />
+      <Snowfall count={40} flakes light={resolvedTheme !== 'dark'} />
     </div>
   );
 }

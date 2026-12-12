@@ -154,6 +154,13 @@
   animation-iteration-count: infinite;
   animation-timing-function: linear;
 }
+/* Snowflake shapes turn slowly as they fall. */
+@keyframes bb-flake-turn {
+  to { transform: rotate(360deg); }
+}
+.bb-flake-spin {
+  animation: bb-flake-turn var(--bb-spin, 8s) linear infinite;
+}
 @media (prefers-reduced-motion: reduce) {
   .bb-snow { display: none; }
 }
