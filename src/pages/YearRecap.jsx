@@ -250,7 +250,7 @@ function buildCards(recap, { name, featuredText, isDecember, onPlan }) {
           </motion.p>
           <p className="text-lg text-white/85 mt-4">
             {persona.line}
-            {recap.timeOfDay ? ` And ${recap.timeOfDay.nickname}.` : ''}
+            {recap.timeOfDay ? ` Plus, you're ${recap.timeOfDay.nickname} ${recap.timeOfDay.emoji}` : ''}
           </p>
           <Glass className="mt-8">
             <p className="text-lg font-serif leading-relaxed">“{persona.verse}”</p>

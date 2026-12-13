@@ -116,20 +116,28 @@ function timeOfDayOf(yearLogs) {
 }
 
 // A warm, doable goal for next year from this year's pace.
+// Each goal is skipped for someone who already finished it this year.
 const GOALS = [
-  [1189, 'the whole Bible'],
-  [260, 'the New Testament'],
-  [150, 'all 150 Psalms'],
-  [89, 'all four Gospels'],
+  [1189, 'the whole Bible', () => false],
+  [260, 'the New Testament', () => false],
+  [150, 'all 150 Psalms', (done) => done.has('Psalms')],
+  [89, 'all four Gospels', (done) => ['Matthew', 'Mark', 'Luke', 'John'].every((b) => done.has(b))],
 ];
 
-export function nextYearGoal({ chapters, year, today = new Date() }) {
+export function nextYearGoal({ chapters, year, booksFinished = [], today = new Date() }) {
   const start = new Date(year, 0, 1);
   const end = today.getFullYear() === year ? today : new Date(year, 11, 31);
   const weeks = Math.max(1, (end - start) / (7 * 86400000));
   const pace = chapters / weeks;
-  const perWeek = Math.max(2, Math.ceil(pace));
-  const [size, label] = GOALS.find(([g]) => g / perWeek <= 50) || GOALS[GOALS.length - 1];
+  let perWeek = Math.max(2, Math.ceil(pace));
+  const done = new Set(booksFinished);
+  const options = GOALS.filter(([, , finished]) => !finished(done));
+  let [size, label] = options.find(([g]) => g / perWeek <= 50) || [];
+  if (!size) {
+    // Nothing fits this pace: aim for the smallest one left, at a pace that fits it in the year.
+    [size, label] = options[options.length - 1];
+    perWeek = Math.ceil(size / 48);
+  }
   const weeksNeeded = Math.ceil(size / perWeek);
   const finish = new Date(year + 1, 0, 1 + weeksNeeded * 7);
   return {
@@ -284,6 +292,6 @@ export function computeRecap({ logs = [], marks = [], attempts = [], user = null
     booksTouched: perBook.size,
     timeOfDay: timeOfDayOf(yearLogs),
     personality: personalityFor({ chapters, longestStreak, booksTouched: perBook.size, sectionCounts, topBook }),
-    goal: nextYearGoal({ chapters, year }),
+    goal: nextYearGoal({ chapters, year, booksFinished }),
   };
 }
