@@ -1,6 +1,7 @@
 import { BIBLE_BOOKS, TOTAL_CHAPTERS } from '@/components/bible/bibleData';
 import { computeBadgeState } from '@/components/badges/badgeEngine';
 import { getChallenge, medalRank } from '@/data/challenges';
+import { BOOK_TO_SECTION } from '@/components/bible/bibleSections';
 
 // "Year in the Word" runs from December 15 through January 31; in January it
 // looks back at the year that just ended. The Home card shows Dec 15 – Jan 15.
@@ -20,6 +21,124 @@ export function showRecapOnHome(date = new Date()) {
 export const recapAnnouncementId = (year) => `year-recap-${year}`;
 
 const WEEKDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MINUTES_PER_CHAPTER = 4; // a relaxed reading pace for an average KJV chapter
+
+// "That's like reading …": the biggest of these a reader's year reaches.
+const COMPARISONS = [
+  [1189, 'the entire Bible'],
+  [929, 'the whole Old Testament'],
+  [260, 'the whole New Testament'],
+  [150, 'all 150 Psalms'],
+  [89, 'all four Gospels'],
+  [50, 'the book of Genesis'],
+  [28, 'the book of Acts'],
+  [16, 'the Gospel of Mark'],
+  [5, 'the book of James'],
+];
+
+export function comparisonFor(reads) {
+  const match = COMPARISONS.find(([size]) => reads >= size);
+  if (!match) return null;
+  const [size, label] = match;
+  const times = Math.floor(reads / size);
+  return { label, times };
+}
+
+// A playful title for how someone read this year, with a line and a verse (KJV).
+const PERSONALITIES = {
+  faithful: { title: 'The Faithful', line: 'You kept showing up, day after day.', verse: 'And let us not be weary in well doing: for in due season we shall reap, if we faint not.', ref: 'Galatians 6:9' },
+  explorer: { title: 'The Explorer', line: 'You wandered all over Scripture this year.', verse: 'Open thou mine eyes, that I may behold wondrous things out of thy law.', ref: 'Psalm 119:18' },
+  worshiper: { title: 'The Worshiper', line: 'The Psalms were your song this year.', verse: 'I will bless the LORD at all times: his praise shall continually be in my mouth.', ref: 'Psalm 34:1' },
+  wisdom: { title: 'The Wisdom Seeker', line: 'You went looking for wisdom, and found it.', verse: 'For the LORD giveth wisdom: out of his mouth cometh knowledge and understanding.', ref: 'Proverbs 2:6' },
+  disciple: { title: 'The Disciple', line: 'You spent your year walking with Jesus.', verse: 'If ye continue in my word, then are ye my disciples indeed.', ref: 'John 8:31' },
+  foundation: { title: 'The Foundation Builder', line: 'You started at the beginning and built from there.', verse: '…a wise man, which built his house upon a rock.', ref: 'Matthew 7:24' },
+  chronicler: { title: 'The Chronicler', line: "You lived in the stories of God's people.", verse: 'I will remember the works of the LORD: surely I will remember thy wonders of old.', ref: 'Psalm 77:11' },
+  watchman: { title: 'The Watchman', line: 'You listened closely to the prophets.', verse: 'I will stand upon my watch… and will watch to see what he will say unto me.', ref: 'Habakkuk 2:1' },
+  missionary: { title: 'The Missionary', line: 'You followed the early church across the world.', verse: 'Ye shall be witnesses unto me… unto the uttermost part of the earth.', ref: 'Acts 1:8' },
+  churchBuilder: { title: 'The Church Builder', line: 'The letters to the early church shaped your year.', verse: 'Built upon the foundation of the apostles and prophets, Jesus Christ himself being the chief corner stone.', ref: 'Ephesians 2:20' },
+  overcomer: { title: 'The Overcomer', line: 'You read to the very end of the story.', verse: 'To him that overcometh will I grant to sit with me in my throne.', ref: 'Revelation 3:21' },
+  builder: { title: 'The Builder', line: 'Chapter by chapter, you built something that lasts.', verse: 'But ye, beloved, building up yourselves on your most holy faith…', ref: 'Jude 1:20' },
+};
+
+const SECTION_PERSONALITY = {
+  Law: 'foundation',
+  History: 'chronicler',
+  'Major Prophets': 'watchman',
+  'Minor Prophets': 'watchman',
+  Gospels: 'disciple',
+  Acts: 'missionary',
+  'Pauline Epistles': 'churchBuilder',
+  'General Epistles': 'churchBuilder',
+  Revelation: 'overcomer',
+};
+
+function personalityFor({ chapters, longestStreak, booksTouched, sectionCounts, topBook }) {
+  if (chapters < 3) return null;
+  if (longestStreak >= 60) return PERSONALITIES.faithful;
+  if (booksTouched >= 20) return PERSONALITIES.explorer;
+  const [topSection, topCount] = Object.entries(sectionCounts).sort((a, b) => b[1] - a[1])[0] || [];
+  if (topSection && topCount / chapters >= 0.4) {
+    if (topSection === 'Poetry/Wisdom') return topBook?.name === 'Proverbs' || topBook?.name === 'Ecclesiastes' ? PERSONALITIES.wisdom : PERSONALITIES.worshiper;
+    if (SECTION_PERSONALITY[topSection]) return PERSONALITIES[SECTION_PERSONALITY[topSection]];
+  }
+  if (longestStreak >= 21) return PERSONALITIES.faithful;
+  if (booksTouched >= 10) return PERSONALITIES.explorer;
+  return PERSONALITIES.builder;
+}
+
+// When in the day someone reads, from logs saved on the day they were read (so a past
+// day filled in later on the calendar doesn't count). Needs a handful to say anything.
+const TIMES_OF_DAY = [
+  { key: 'morning', label: 'in the morning', emoji: '☀️', nickname: 'an early riser', test: (h) => h >= 4 && h < 12 },
+  { key: 'afternoon', label: 'in the afternoon', emoji: '🌤️', nickname: 'an afternoon reader', test: (h) => h >= 12 && h < 17 },
+  { key: 'evening', label: 'in the evening', emoji: '🌇', nickname: 'an evening reader', test: (h) => h >= 17 && h < 21 },
+  { key: 'night', label: 'at night', emoji: '🌙', nickname: 'a night owl', test: (h) => h >= 21 || h < 4 },
+];
+
+const localDateKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+function timeOfDayOf(yearLogs) {
+  const counts = Object.fromEntries(TIMES_OF_DAY.map((t) => [t.key, 0]));
+  let total = 0;
+  for (const l of yearLogs) {
+    const stamp = l.created_date || l.timestamp;
+    if (!stamp) continue;
+    const at = new Date(stamp);
+    if (Number.isNaN(at.getTime()) || localDateKey(at) !== l.dateKey) continue;
+    const slot = TIMES_OF_DAY.find((t) => t.test(at.getHours()));
+    counts[slot.key]++;
+    total++;
+  }
+  if (total < 5) return null;
+  const best = TIMES_OF_DAY.reduce((a, b) => (counts[b.key] > counts[a.key] ? b : a));
+  return { ...best, test: undefined, share: Math.round((counts[best.key] / total) * 100) };
+}
+
+// A warm, doable goal for next year from this year's pace.
+const GOALS = [
+  [1189, 'the whole Bible'],
+  [260, 'the New Testament'],
+  [150, 'all 150 Psalms'],
+  [89, 'all four Gospels'],
+];
+
+export function nextYearGoal({ chapters, year, today = new Date() }) {
+  const start = new Date(year, 0, 1);
+  const end = today.getFullYear() === year ? today : new Date(year, 11, 31);
+  const weeks = Math.max(1, (end - start) / (7 * 86400000));
+  const pace = chapters / weeks;
+  const perWeek = Math.max(2, Math.ceil(pace));
+  const [size, label] = GOALS.find(([g]) => g / perWeek <= 50) || GOALS[GOALS.length - 1];
+  const weeksNeeded = Math.ceil(size / perWeek);
+  const finish = new Date(year + 1, 0, 1 + weeksNeeded * 7);
+  return {
+    perWeek,
+    label,
+    byMonth: MONTHS[Math.min(finish.getMonth(), 11)],
+    nextYear: year + 1,
+  };
+}
 
 function weekdayOf(dateKey) {
   const [y, m, d] = dateKey.split('-').map(Number);
@@ -81,6 +200,33 @@ export function computeRecap({ logs = [], marks = [], attempts = [], user = null
     if (!topBook || set.size > topBook.chapters) topBook = { name: BIBLE_BOOKS[index].name, chapters: set.size };
   }
 
+  // Every read counts here, rereads included.
+  const reads = yearLogs.length;
+  const readsPerChapter = new Map();
+  for (const l of yearLogs) {
+    const id = l.chapterId || `${l.bookIndex}-${l.chapter}`;
+    readsPerChapter.set(id, (readsPerChapter.get(id) || 0) + 1);
+  }
+  const rereadChapters = [...readsPerChapter.values()].filter((n) => n > 1).length;
+
+  const monthCounts = Array(12).fill(0);
+  for (const l of yearLogs) monthCounts[Number(l.dateKey.slice(5, 7)) - 1]++;
+  const bestMonthIndex = monthCounts.indexOf(Math.max(...monthCounts));
+
+  // The first chapter read this year (earliest day, then earliest saved).
+  const stampOf = (l) => l.created_date || l.timestamp || '';
+  const first = [...yearLogs].sort((a, b) => (a.dateKey === b.dateKey ? (stampOf(a) < stampOf(b) ? -1 : 1) : a.dateKey < b.dateKey ? -1 : 1))[0] || null;
+  const firstRead = first && BIBLE_BOOKS[first.bookIndex]
+    ? { book: BIBLE_BOOKS[first.bookIndex].name, chapter: first.chapter, dateKey: first.dateKey }
+    : null;
+
+  // Unique chapters per section of the Bible, for the reading personality.
+  const sectionCounts = {};
+  for (const [index, set] of perBook.entries()) {
+    const section = BIBLE_BOOKS[index] && BOOK_TO_SECTION[BIBLE_BOOKS[index].name];
+    if (section) sectionCounts[section] = (sectionCounts[section] || 0) + set.size;
+  }
+
   const weekdayCounts = Array(7).fill(0);
   for (const key of dateKeys) weekdayCounts[weekdayOf(key)]++;
   const bestWeekday = daysRead > 0 ? weekdayCounts.indexOf(Math.max(...weekdayCounts)) : null;
@@ -128,5 +274,16 @@ export function computeRecap({ logs = [], marks = [], attempts = [], user = null
     featuredHighlight: featured,
     badges,
     medals,
+    reads,
+    rereadChapters,
+    minutes: reads * MINUTES_PER_CHAPTER,
+    comparison: comparisonFor(reads),
+    monthCounts,
+    bestMonth: reads > 0 ? { name: MONTHS[bestMonthIndex], index: bestMonthIndex, reads: monthCounts[bestMonthIndex] } : null,
+    firstRead,
+    booksTouched: perBook.size,
+    timeOfDay: timeOfDayOf(yearLogs),
+    personality: personalityFor({ chapters, longestStreak, booksTouched: perBook.size, sectionCounts, topBook }),
+    goal: nextYearGoal({ chapters, year }),
   };
 }

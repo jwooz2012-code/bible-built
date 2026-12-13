@@ -8,8 +8,9 @@ import { useReadingLogsRange } from '@/components/bible/hooks/useReadingLogsRang
 import { useAllMarks, formatVerseRef } from '@/components/bible/hooks/useVerseMarks';
 import { useChallengeAttempts } from '@/components/challenge/useChallengeAttempts';
 import { fetchChapter } from '@/components/bible/utils/readerUtils';
-import { computeRecap, recapYearFor } from '@/components/recap/recapData';
-import { useHolidayDecor } from '@/components/holiday/holidaySeason';
+import confetti from 'canvas-confetti';
+import { computeRecap, recapYearFor, MONTHS } from '@/components/recap/recapData';
+import { useHolidayDecor, festiveConfetti, prefersReducedMotion } from '@/components/holiday/holidaySeason';
 import Snowfall from '@/components/holiday/Snowfall';
 
 // "Year in the Word": a short set of story cards looking back at the reader's year.
@@ -60,9 +61,48 @@ function useFeaturedVerseText(mark) {
   return text;
 }
 
-function buildCards(recap, { name, featuredText, isDecember }) {
+// Counts up to a number when its card appears (straight to it for Reduce Motion).
+function CountUp({ value, format = (n) => n.toLocaleString() }) {
+  const [shown, setShown] = useState(() => (prefersReducedMotion() ? value : 0));
+  useEffect(() => {
+    if (prefersReducedMotion() || value <= 0) { setShown(value); return undefined; }
+    let frame;
+    const startAt = performance.now();
+    const duration = Math.min(1400, 600 + value * 4);
+    const tick = (now) => {
+      const t = Math.min(1, (now - startAt) / duration);
+      setShown(Math.round(value * (1 - (1 - t) ** 3)));
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  return format(shown);
+}
+
+function Glass({ children, className = '' }) {
+  return (
+    <div className={`p-5 ${className}`} style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.15)', borderRadius: 16 }}>
+      {children}
+    </div>
+  );
+}
+
+const hoursText = (minutes) => {
+  if (minutes < 60) return plural(minutes, 'minute');
+  const hours = Math.round(minutes / 6) / 10; // one decimal
+  return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} hours`;
+};
+
+const dayText = (dateKey) => {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+};
+
+function buildCards(recap, { name, featuredText, isDecember, onPlan }) {
   const cards = [];
   const { year } = recap;
+  const light = recap.chapters < 10; // a lighter year: warmer, simpler wording
 
   cards.push({
     id: 'intro',
@@ -83,15 +123,15 @@ function buildCards(recap, { name, featuredText, isDecember }) {
     cards.push({
       id: 'empty',
       bg: 'linear-gradient(160deg, #1E3A8A 0%, #0B1437 100%)',
-      final: true,
       body: (
         <>
           <Eyebrow>{year}</Eyebrow>
           <p className="text-4xl font-black leading-tight">Your story in the Word starts now.</p>
-          <p className="text-lg text-white/80 mt-5">Read one chapter today, and next year&apos;s recap will tell the rest.</p>
+          <p className="text-lg text-white/80 mt-5">Read one chapter today, and next year&apos;s recap will tell the rest. 🌱</p>
         </>
       ),
     });
+    cards.push(goalCard(recap, onPlan, true));
     return cards;
   }
 
@@ -101,29 +141,65 @@ function buildCards(recap, { name, featuredText, isDecember }) {
     body: (
       <>
         <Eyebrow>This year you read</Eyebrow>
-        <Big>{recap.chapters.toLocaleString()}</Big>
+        <Big><CountUp value={recap.chapters} /></Big>
         <p className="text-2xl font-bold mt-2">{recap.chapters === 1 ? 'chapter' : 'chapters'}</p>
         <p className="text-lg text-white/80 mt-6">on {plural(recap.daysRead, 'different day')}.</p>
+        {recap.rereadChapters > 0 && (
+          <p className="text-base text-white/70 mt-3">
+            And you came back to some favorites: {plural(recap.rereadChapters, 'chapter')} read more than once.
+          </p>
+        )}
+        {light && <p className="text-base text-white/70 mt-3">Every chapter is a seed planted. 🌱</p>}
       </>
     ),
   });
+
+  if (recap.reads >= 5) {
+    const c = recap.comparison;
+    cards.push({
+      id: 'distance',
+      bg: 'linear-gradient(160deg, #0E7490 0%, #082F49 100%)',
+      body: (
+        <>
+          <Eyebrow>How far you went</Eyebrow>
+          <p className="text-[52px] leading-none font-black tracking-tight">{hoursText(recap.minutes)}</p>
+          <p className="text-xl font-semibold mt-3">in the Word, give or take</p>
+          {c && (
+            <Glass className="mt-8">
+              <p className="text-lg leading-snug">
+                That&apos;s like reading <span className="font-bold">{c.label}</span>
+                {c.times >= 2 ? <> <span className="font-bold">{c.times} times</span> over</> : ''}. 📖
+              </p>
+            </Glass>
+          )}
+        </>
+      ),
+    });
+  }
 
   const pct = recap.percentOfBible;
   cards.push({
     id: 'coverage',
     bg: 'linear-gradient(160deg, #6D28D9 0%, #1E0B3B 100%)',
+    confetti: recap.booksFinished.length > 0,
     body: (
       <>
         <Eyebrow>That&apos;s</Eyebrow>
-        <Big>{pct > 0 ? `${pct}%` : '<1%'}</Big>
+        <Big>{pct > 0 ? <CountUp value={pct} format={(n) => `${n}%`} /> : '<1%'}</Big>
         <p className="text-2xl font-bold mt-2">of the whole Bible</p>
         <div className="h-2.5 rounded-full bg-white/15 mt-6 overflow-hidden">
-          <div className="h-full bg-white" style={{ width: `${Math.max(pct, 1)}%`, borderRadius: 999 }} />
+          <motion.div
+            className="h-full bg-white"
+            initial={{ width: 0 }}
+            animate={{ width: `${Math.max(pct, 1)}%` }}
+            transition={{ duration: 1, ease: 'easeOut', delay: 0.2 }}
+            style={{ borderRadius: 999 }}
+          />
         </div>
         {recap.booksFinished.length > 0 ? (
           <>
             <p className="text-lg text-white/85 mt-7">
-              You finished {plural(recap.booksFinished.length, 'book')}:
+              You finished {plural(recap.booksFinished.length, 'book')}! 🎉
             </p>
             <p className="text-base text-white/70 mt-2 leading-relaxed">
               {recap.booksFinished.slice(0, 8).join(', ')}
@@ -131,7 +207,7 @@ function buildCards(recap, { name, featuredText, isDecember }) {
             </p>
           </>
         ) : (
-          <p className="text-lg text-white/80 mt-7">Every chapter counts.</p>
+          <p className="text-lg text-white/80 mt-7">{light ? 'Small steps still move you forward.' : 'Every chapter counts.'}</p>
         )}
       </>
     ),
@@ -146,11 +222,100 @@ function buildCards(recap, { name, featuredText, isDecember }) {
           <Eyebrow>Your top book</Eyebrow>
           <p className="text-[52px] leading-none font-black tracking-tight">{recap.topBook.name}</p>
           <p className="text-xl font-semibold mt-3">{plural(recap.topBook.chapters, 'chapter')} read</p>
-          {recap.favoriteDay && (
+          {recap.booksTouched > 1 && (
             <p className="text-lg text-white/80 mt-10">
-              Your favorite day to read? <span className="font-semibold text-white">{recap.favoriteDay}.</span>
+              Out of <span className="font-semibold text-white">{recap.booksTouched} books</span> you opened this year.
             </p>
           )}
+        </>
+      ),
+    });
+  }
+
+  const persona = recap.personality;
+  if (persona) {
+    cards.push({
+      id: 'personality',
+      bg: 'linear-gradient(160deg, #A21CAF 0%, #2E0A3B 100%)',
+      body: (
+        <>
+          <Eyebrow>Your reading personality</Eyebrow>
+          <motion.p
+            initial={{ scale: 0.85, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: 'spring', damping: 14, stiffness: 160, delay: 0.15 }}
+            className="text-[46px] leading-[1.05] font-black tracking-tight"
+          >
+            {persona.title}
+          </motion.p>
+          <p className="text-lg text-white/85 mt-4">
+            {persona.line}
+            {recap.timeOfDay ? ` And ${recap.timeOfDay.nickname}.` : ''}
+          </p>
+          <Glass className="mt-8">
+            <p className="text-lg font-serif leading-relaxed">“{persona.verse}”</p>
+            <p className="text-sm text-white/70 mt-3">{persona.ref}</p>
+          </Glass>
+        </>
+      ),
+    });
+  }
+
+  if (recap.timeOfDay || (recap.favoriteDay && recap.daysRead >= 3)) {
+    const t = recap.timeOfDay;
+    cards.push({
+      id: 'when',
+      bg: t?.key === 'night'
+        ? 'linear-gradient(160deg, #312E81 0%, #0B0B2B 100%)'
+        : t?.key === 'evening'
+          ? 'linear-gradient(160deg, #C2410C 0%, #3B0D2E 100%)'
+          : 'linear-gradient(160deg, #CA8A04 0%, #3B2A05 100%)',
+      body: (
+        <>
+          <Eyebrow>When you read</Eyebrow>
+          {t ? (
+            <>
+              <p className="text-[64px] leading-none">{t.emoji}</p>
+              <p className="text-[40px] leading-[1.05] font-black tracking-tight mt-4">Mostly {t.label}</p>
+              <p className="text-lg text-white/80 mt-3">{t.share}% of your reading.</p>
+            </>
+          ) : null}
+          {recap.favoriteDay && recap.daysRead >= 3 && (
+            <p className={`text-lg text-white/85 ${t ? 'mt-8' : ''}`}>
+              {t ? 'And your favorite day? ' : ''}
+              {!t && <span className="block text-[40px] leading-[1.05] font-black tracking-tight mb-3">{recap.favoriteDay}</span>}
+              {t ? <span className="font-semibold text-white">{recap.favoriteDay}.</span> : 'were your favorite day to open the Word.'}
+            </p>
+          )}
+        </>
+      ),
+    });
+  }
+
+  if (recap.bestMonth && recap.daysRead >= 3) {
+    const max = Math.max(...recap.monthCounts, 1);
+    cards.push({
+      id: 'month',
+      bg: 'linear-gradient(160deg, #047857 0%, #022C22 100%)',
+      body: (
+        <>
+          <Eyebrow>Your biggest month</Eyebrow>
+          <p className="text-[52px] leading-none font-black tracking-tight">{recap.bestMonth.name}</p>
+          <p className="text-xl font-semibold mt-3">{plural(recap.bestMonth.reads, 'chapter')} read</p>
+          <div className="flex items-end gap-1.5 h-28 mt-10" aria-hidden="true">
+            {recap.monthCounts.map((n, i) => (
+              <div key={i} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                <motion.div
+                  className="w-full"
+                  initial={{ height: 0 }}
+                  animate={{ height: `${Math.max(n > 0 ? 6 : 2, (n / max) * 100)}%` }}
+                  transition={{ duration: 0.6, delay: 0.1 + i * 0.04, ease: 'easeOut' }}
+                  style={{ borderRadius: 4, background: i === recap.bestMonth.index ? '#FFFFFF' : 'rgba(255,255,255,0.3)' }}
+                />
+                <span className="text-[10px] text-white/60">{MONTHS[i][0]}</span>
+              </div>
+            ))}
+          </div>
         </>
       ),
     });
@@ -162,18 +327,40 @@ function buildCards(recap, { name, featuredText, isDecember }) {
     body: (
       <>
         <Eyebrow>Your longest streak</Eyebrow>
-        <Big>{recap.longestStreak}</Big>
-        <p className="text-2xl font-bold mt-2">{recap.longestStreak === 1 ? 'day' : 'days in a row'}</p>
+        <Big><CountUp value={recap.longestStreak} /></Big>
+        <p className="text-2xl font-bold mt-2">{recap.longestStreak === 1 ? 'day' : 'days in a row'} 🔥</p>
         <p className="text-lg text-white/80 mt-6">
-          {recap.longestStreak >= 30
-            ? 'That is real faithfulness.'
-            : recap.longestStreak >= 7
-              ? 'A habit taking root.'
-              : 'Every streak starts with one day.'}
+          {recap.longestStreak >= 100
+            ? 'Remarkable. That is real faithfulness.'
+            : recap.longestStreak >= 30
+              ? 'That is real faithfulness.'
+              : recap.longestStreak >= 7
+                ? 'A habit taking root.'
+                : 'Every streak starts with one day. Yours is waiting.'}
         </p>
       </>
     ),
   });
+
+  if (recap.firstRead) {
+    cards.push({
+      id: 'first',
+      bg: 'linear-gradient(160deg, #0369A1 0%, #0C1E3B 100%)',
+      body: (
+        <>
+          <Eyebrow>Where it began</Eyebrow>
+          <p className="text-lg text-white/80">Your first chapter of {year} was</p>
+          <p className="text-[48px] leading-[1.05] font-black tracking-tight mt-3">
+            {recap.firstRead.book} {recap.firstRead.chapter}
+          </p>
+          <p className="text-xl font-semibold mt-3">on {dayText(recap.firstRead.dateKey)}.</p>
+          <p className="text-lg text-white/80 mt-10">
+            {recap.chapters > 1 ? `${plural(recap.chapters - 1, 'chapter')} later, look how far you've come.` : 'One chapter, and the story began.'}
+          </p>
+        </>
+      ),
+    });
+  }
 
   if (recap.highlightCount > 0 || recap.noteCount > 0) {
     const mark = recap.featuredHighlight;
@@ -186,16 +373,16 @@ function buildCards(recap, { name, featuredText, isDecember }) {
           <p className="text-2xl font-bold leading-snug">
             {[
               recap.highlightCount > 0 && `You highlighted ${plural(recap.highlightCount, 'verse')}`,
-              recap.noteCount > 0 && `wrote ${plural(recap.noteCount, 'note')}`,
+              recap.noteCount > 0 && `${recap.highlightCount > 0 ? 'wrote' : 'You wrote'} ${plural(recap.noteCount, 'note')}`,
             ].filter(Boolean).join(' and ')}.
           </p>
           {mark && featuredText && (
-            <div className="mt-8 p-5" style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.15)', borderRadius: 16 }}>
+            <Glass className="mt-8">
               <p className="text-lg font-serif leading-relaxed">“{featuredText}”</p>
               <p className="text-sm text-white/70 mt-3">
                 {formatVerseRef(mark.bookName, mark.chapter, mark.verse, mark.endVerse)}
               </p>
-            </div>
+            </Glass>
           )}
         </>
       ),
@@ -211,7 +398,7 @@ function buildCards(recap, { name, featuredText, isDecember }) {
           <Eyebrow>Earned this year</Eyebrow>
           {recap.badges.length > 0 && (
             <>
-              <p className="text-2xl font-bold">{plural(recap.badges.length, 'badge')}</p>
+              <p className="text-2xl font-bold">{plural(recap.badges.length, 'badge')} 🏅</p>
               <div className="flex flex-wrap gap-2 mt-3">
                 {recap.badges.slice(0, 8).map((title) => (
                   <span key={title} className="px-3 py-1.5 text-sm font-medium" style={{ borderRadius: 999, background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.15)' }}>
@@ -241,24 +428,24 @@ function buildCards(recap, { name, featuredText, isDecember }) {
     });
   }
 
+  cards.push(goalCard(recap, onPlan, false));
+
   const verse = isDecember ? CLOSING_VERSES.christmas : CLOSING_VERSES.newYear;
   cards.push({
     id: 'finale',
     final: true,
     shareable: true,
+    confetti: true,
     bg: isDecember
       ? 'linear-gradient(160deg, #991B1B 0%, #14532D 100%)'
       : 'linear-gradient(160deg, #1E3A8A 0%, #0B1437 100%)',
+    verse,
     body: (
       <>
         <Eyebrow>{year} in the Word</Eyebrow>
+        {persona && <p className="text-[28px] leading-tight font-black tracking-tight -mt-1 mb-4">{persona.title}</p>}
         <div className="grid grid-cols-2 gap-3">
-          {[
-            [recap.chapters.toLocaleString(), recap.chapters === 1 ? 'chapter' : 'chapters'],
-            [recap.daysRead.toLocaleString(), recap.daysRead === 1 ? 'day read' : 'days read'],
-            [String(recap.longestStreak), 'day streak'],
-            [pct > 0 ? `${pct}%` : '<1%', 'of the Bible'],
-          ].map(([value, label]) => (
+          {finaleStats(recap).map(([value, label]) => (
             <div key={label} className="p-4" style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.15)', borderRadius: 16 }}>
               <p className="text-3xl font-black">{value}</p>
               <p className="text-sm text-white/75 mt-0.5">{label}</p>
@@ -266,14 +453,91 @@ function buildCards(recap, { name, featuredText, isDecember }) {
           ))}
         </div>
         {recap.topBook && <p className="text-base text-white/80 mt-5">Top book: <span className="font-semibold text-white">{recap.topBook.name}</span></p>}
-        <p className="text-lg font-serif leading-relaxed mt-7">“{verse.text}”</p>
+        <p className="text-lg font-serif leading-relaxed mt-6">“{verse.text}”</p>
         <p className="text-sm text-white/70 mt-2">{verse.ref}</p>
-        <p className="text-xs font-semibold tracking-[0.2em] uppercase text-white/50 mt-8">Bible Built</p>
       </>
     ),
   });
 
   return cards;
+}
+
+function finaleStats(recap) {
+  const pct = recap.percentOfBible;
+  return [
+    [recap.chapters.toLocaleString(), recap.chapters === 1 ? 'chapter' : 'chapters'],
+    [recap.daysRead.toLocaleString(), recap.daysRead === 1 ? 'day read' : 'days read'],
+    [String(recap.longestStreak), 'day streak'],
+    [pct > 0 ? `${pct}%` : '<1%', 'of the Bible'],
+  ];
+}
+
+// Looking ahead: a doable goal for next year, from this year's pace.
+function goalCard(recap, onPlan, isFinal) {
+  const g = recap.goal;
+  return {
+    id: 'goal',
+    final: isFinal,
+    bg: 'linear-gradient(160deg, #15803D 0%, #0B1437 100%)',
+    body: (
+      <>
+        <Eyebrow>Looking ahead to {g.nextYear}</Eyebrow>
+        <p className="text-[34px] leading-[1.1] font-black tracking-tight">
+          Read {g.perWeek} chapters a week…
+        </p>
+        <p className="text-2xl font-bold text-white/90 mt-3">
+          …and you&apos;ll finish {g.label} by {g.byMonth}. ✨
+        </p>
+        <p className="text-lg text-white/75 mt-6">
+          {recap.chapters > 0 ? 'A steady, doable pace, built on the year you just had. You can do this.' : 'A few minutes a day is all it takes to begin.'}
+        </p>
+        <button
+          onClick={onPlan}
+          className="mt-8 h-12 px-6 bg-white text-zinc-900 font-semibold inline-flex items-center gap-2"
+          style={{ borderRadius: 999 }}
+        >
+          Make a plan for {g.nextYear}
+        </button>
+      </>
+    ),
+  };
+}
+
+// The picture that's shared: a 9:16 story card (1080×1920 when saved), drawn off screen.
+function ShareCard({ recap, bg, verse, innerRef }) {
+  const persona = recap.personality;
+  return (
+    <div aria-hidden="true" style={{ position: 'fixed', left: -10000, top: 0, pointerEvents: 'none' }}>
+      <div
+        ref={innerRef}
+        style={{ width: 360, height: 640, background: bg, color: '#fff', padding: '44px 30px 34px', display: 'flex', flexDirection: 'column', fontFamily: 'inherit' }}
+      >
+        <p style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.2em', textTransform: 'uppercase', opacity: 0.75 }}>My {recap.year} in the Word</p>
+        <p style={{ fontSize: persona ? 38 : 44, fontWeight: 900, lineHeight: 1.05, letterSpacing: '-0.02em', marginTop: 14 }}>
+          {persona ? persona.title : `${recap.chapters.toLocaleString()} chapters`}
+        </p>
+        {persona && <p style={{ fontSize: 15, opacity: 0.85, marginTop: 10, lineHeight: 1.4 }}>{persona.line}</p>}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 26 }}>
+          {finaleStats(recap).map(([value, label]) => (
+            <div key={label} style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.18)', borderRadius: 16, padding: '14px 14px 12px' }}>
+              <p style={{ fontSize: 28, fontWeight: 900, lineHeight: 1.1 }}>{value}</p>
+              <p style={{ fontSize: 12, opacity: 0.8, marginTop: 2 }}>{label}</p>
+            </div>
+          ))}
+        </div>
+        {recap.topBook && (
+          <p style={{ fontSize: 14, opacity: 0.85, marginTop: 18 }}>
+            Top book: <span style={{ fontWeight: 700 }}>{recap.topBook.name}</span>
+            {recap.booksFinished.length > 0 ? ` · ${plural(recap.booksFinished.length, 'book')} finished` : ''}
+          </p>
+        )}
+        <div style={{ flex: 1 }} />
+        <p style={{ fontSize: 16, lineHeight: 1.5, fontFamily: 'Georgia, serif' }}>“{verse.text}”</p>
+        <p style={{ fontSize: 12, opacity: 0.75, marginTop: 6 }}>{verse.ref}</p>
+        <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.25em', textTransform: 'uppercase', opacity: 0.6, marginTop: 22 }}>Bible Built</p>
+      </div>
+    </div>
+  );
 }
 
 export default function YearRecap() {
@@ -299,17 +563,27 @@ export default function YearRecap() {
   );
   const featuredText = useFeaturedVerseText(recap?.featuredHighlight || null);
   const name = user?.displayName || user?.full_name?.split(' ')[0] || '';
+  const close = useCallback(() => navigate(location.state?.returnTo || '/home'), [navigate, location.state]);
+  const goToPlans = useCallback(() => navigate('/plans'), [navigate]);
   const cards = useMemo(
-    () => (recap ? buildCards(recap, { name, featuredText, isDecember }) : []),
-    [recap, name, featuredText, isDecember],
+    () => (recap ? buildCards(recap, { name, featuredText, isDecember, onPlan: goToPlans }) : []),
+    [recap, name, featuredText, isDecember, goToPlans],
   );
 
   const [index, setIndex] = useState(0);
   const [sharing, setSharing] = useState(false);
-  const cardRef = useRef(null);
+  const shareRef = useRef(null);
   const card = cards[Math.min(index, cards.length - 1)];
 
-  const close = useCallback(() => navigate(location.state?.returnTo || '/home'), [navigate, location.state]);
+  // A burst of confetti on the cards that celebrate something.
+  useEffect(() => {
+    if (!card?.confetti || prefersReducedMotion()) return undefined;
+    const t = setTimeout(() => {
+      confetti(festiveConfetti({ particleCount: 90, spread: 80, startVelocity: 38, origin: { y: 0.35 }, zIndex: 80, disableForReducedMotion: true }, showDecor));
+    }, 350);
+    return () => clearTimeout(t);
+  }, [card?.id, card?.confetti, showDecor]);
+
   const next = useCallback(() => setIndex((i) => Math.min(i + 1, cards.length - 1)), [cards.length]);
   const prev = useCallback(() => setIndex((i) => Math.max(i - 1, 0)), []);
 
@@ -335,10 +609,10 @@ export default function YearRecap() {
   };
 
   const share = async () => {
-    if (!cardRef.current || sharing) return;
+    if (!shareRef.current || sharing) return;
     setSharing(true);
     try {
-      const canvas = await html2canvas(cardRef.current, { scale: 2, useCORS: true, backgroundColor: null });
+      const canvas = await html2canvas(shareRef.current, { scale: 3, useCORS: true, backgroundColor: null });
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       const file = blob && new File([blob], `bible-built-${year}.png`, { type: 'image/png' });
       if (file && navigator.canShare?.({ files: [file] })) {
@@ -372,7 +646,8 @@ export default function YearRecap() {
       onClick={onTap}
       data-recap-card={card.id}
     >
-      {showDecor && <Snowfall />}
+      {showDecor && <Snowfall flakes count={26} />}
+      {card.shareable && recap && <ShareCard recap={recap} bg={card.bg} verse={card.verse} innerRef={shareRef} />}
 
       {/* Progress segments + close */}
       <div className="absolute left-0 right-0 top-0 px-4 z-10" style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))' }}>
@@ -404,7 +679,7 @@ export default function YearRecap() {
           className="absolute inset-0 flex flex-col justify-center px-7"
           style={{ paddingTop: 'calc(5rem + env(safe-area-inset-top))', paddingBottom: 'calc(7rem + env(safe-area-inset-bottom))' }}
         >
-          <div ref={cardRef} className="max-w-md w-full mx-auto" style={card.shareable ? { background: card.bg, padding: 24, margin: '-24px auto', borderRadius: 24 } : undefined}>
+          <div className="max-w-md w-full mx-auto">
             {card.body}
           </div>
         </motion.div>
