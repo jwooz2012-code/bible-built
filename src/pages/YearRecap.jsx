@@ -277,7 +277,7 @@ function buildCards(recap, { name, featuredText, isDecember, onPlan }) {
             <>
               <p className="text-[64px] leading-none">{t.emoji}</p>
               <p className="text-[40px] leading-[1.05] font-black tracking-tight mt-4">Mostly {t.label}</p>
-              <p className="text-lg text-white/80 mt-3">{t.share}% of your reading.</p>
+              <p className="text-lg text-white/80 mt-3">{t.share >= 90 ? 'Almost every day you read.' : `${t.share}% of the days you read.`}</p>
             </>
           ) : null}
           {recap.favoriteDay && recap.daysRead >= 3 && (

@@ -87,8 +87,11 @@ function personalityFor({ chapters, longestStreak, booksTouched, sectionCounts, 
   return PERSONALITIES.builder;
 }
 
-// When in the day someone reads, from logs saved on the day they were read (so a past
-// day filled in later on the calendar doesn't count). Needs a handful to say anything.
+// When in the day someone reads. Uses the moment each reading was saved (created_date),
+// only on days it was saved the same day it was read: a past day filled in on the
+// Calendar is stamped at noon, so it would wrongly look like afternoon reading.
+// Each day counts once (its first reading), so marking a whole book at once doesn't
+// tip the balance. Needs at least five such days to say anything.
 const TIMES_OF_DAY = [
   { key: 'morning', label: 'in the morning', emoji: '☀️', nickname: 'an early riser', test: (h) => h >= 4 && h < 12 },
   { key: 'afternoon', label: 'in the afternoon', emoji: '🌤️', nickname: 'an afternoon reader', test: (h) => h >= 12 && h < 17 },
@@ -98,21 +101,28 @@ const TIMES_OF_DAY = [
 
 const localDateKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+// Base44 sends created_date in UTC, sometimes without the "Z"; read it as UTC either way.
+function savedAt(log) {
+  const raw = log.created_date;
+  if (typeof raw !== 'string' || !raw) return null;
+  const at = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(raw) ? raw : `${raw}Z`);
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
 function timeOfDayOf(yearLogs) {
-  const counts = Object.fromEntries(TIMES_OF_DAY.map((t) => [t.key, 0]));
-  let total = 0;
+  const firstByDay = new Map();
   for (const l of yearLogs) {
-    const stamp = l.created_date || l.timestamp;
-    if (!stamp) continue;
-    const at = new Date(stamp);
-    if (Number.isNaN(at.getTime()) || localDateKey(at) !== l.dateKey) continue;
-    const slot = TIMES_OF_DAY.find((t) => t.test(at.getHours()));
-    counts[slot.key]++;
-    total++;
+    const at = savedAt(l);
+    if (!at || localDateKey(at) !== l.dateKey) continue;
+    const prev = firstByDay.get(l.dateKey);
+    if (!prev || at < prev) firstByDay.set(l.dateKey, at);
   }
-  if (total < 5) return null;
+  if (firstByDay.size < 5) return null;
+  const counts = Object.fromEntries(TIMES_OF_DAY.map((t) => [t.key, 0]));
+  for (const at of firstByDay.values()) counts[TIMES_OF_DAY.find((t) => t.test(at.getHours())).key]++;
   const best = TIMES_OF_DAY.reduce((a, b) => (counts[b.key] > counts[a.key] ? b : a));
-  return { ...best, test: undefined, share: Math.round((counts[best.key] / total) * 100) };
+  const { test, ...slot } = best; // eslint-disable-line no-unused-vars
+  return { ...slot, share: Math.round((counts[best.key] / firstByDay.size) * 100) };
 }
 
 // A warm, doable goal for next year from this year's pace.
