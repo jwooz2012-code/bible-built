@@ -1,8 +1,9 @@
-import React, { useRef, useState, useMemo } from 'react';
+import React, { useRef, useState, useMemo, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
 import { useReadingLogsRange } from '@/components/bible/hooks/useReadingLogsRange';
-import html2canvas from 'html2canvas';
+// The picture tool loads on its own, not with the app; this page starts loading it on open.
+const loadHtml2canvas = () => import('html2canvas').then((m) => m.default);
 import { Loader2, ChevronLeft, ChevronRight, Share2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { format, startOfMonth, endOfMonth, subMonths, addMonths, isSameMonth } from 'date-fns';
@@ -243,6 +244,8 @@ export default function ShareSummary() {
   const { resolvedTheme, energyMode } = useTheme();
   const theme = getShareSummaryTheme(resolvedTheme, energyMode);
 
+  useEffect(() => { loadHtml2canvas().catch(() => {}); }, []);
+
   // Share/Export handler
   const handleShare = async () => {
     setIsExporting(true);
@@ -252,6 +255,7 @@ export default function ShareSummary() {
     await new Promise(resolve => setTimeout(resolve, 50));
     
     try {
+      const html2canvas = await loadHtml2canvas();
       const canvas = await html2canvas(screenshotRef.current, {
         backgroundColor: theme.cardBg,
         scale: 2,

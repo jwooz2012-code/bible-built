@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Share2, Loader2 } from 'lucide-react';
-import html2canvas from 'html2canvas';
 import { useAuth } from '@/lib/AuthContext';
+import { triggerHaptic } from '@/components/utils/haptics';
 import { useReadingLogsRange } from '@/components/bible/hooks/useReadingLogsRange';
 import { useAllMarks, formatVerseRef } from '@/components/bible/hooks/useVerseMarks';
 import { useChallengeAttempts } from '@/components/challenge/useChallengeAttempts';
@@ -12,6 +12,9 @@ import confetti from 'canvas-confetti';
 import { computeRecap, recapYearFor, MONTHS } from '@/components/recap/recapData';
 import { useHolidayDecor, festiveConfetti, prefersReducedMotion } from '@/components/holiday/holidaySeason';
 import Snowfall from '@/components/holiday/Snowfall';
+
+// The picture tool for Share loads on its own (not with the app), once the last card is near.
+const loadHtml2canvas = () => import('html2canvas').then((m) => m.default);
 
 // "Year in the Word": a short set of story cards looking back at the reader's year.
 // Tap the right side (or swipe left) for the next card, the left side for the previous one.
@@ -575,6 +578,18 @@ export default function YearRecap() {
   const shareRef = useRef(null);
   const card = cards[Math.min(index, cards.length - 1)];
 
+  // A light tap on each move to another card (not on opening).
+  const firstCard = useRef(true);
+  useEffect(() => {
+    if (firstCard.current) { firstCard.current = false; return; }
+    triggerHaptic();
+  }, [index]);
+
+  // Start loading the Share picture tool a couple of cards before the end, so Share is quick.
+  useEffect(() => {
+    if (cards.length && index >= cards.length - 3) loadHtml2canvas().catch(() => {});
+  }, [index, cards.length]);
+
   // A burst of confetti on the cards that celebrate something.
   useEffect(() => {
     if (!card?.confetti || prefersReducedMotion()) return undefined;
@@ -612,6 +627,7 @@ export default function YearRecap() {
     if (!shareRef.current || sharing) return;
     setSharing(true);
     try {
+      const html2canvas = await loadHtml2canvas();
       const canvas = await html2canvas(shareRef.current, { scale: 3, useCORS: true, backgroundColor: null });
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       const file = blob && new File([blob], `bible-built-${year}.png`, { type: 'image/png' });
