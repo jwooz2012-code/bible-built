@@ -56,6 +56,7 @@ import HomeGreeting from '@/components/home/HomeGreeting';
 import DailyTrivia from '@/components/home/DailyTrivia';
 import { useHolidayDecor, isChristmasChapter, bookHasChristmasChapters } from '@/components/holiday/holidaySeason';
 import RecapEntryCard from '@/components/recap/RecapEntryCard';
+import BookViewToggle, { useBookView, useYearViewTip, YearViewTip } from '@/components/home/BookViewToggle';
 import { recapYearFor, showRecapOnHome, recapAnnouncementId } from '@/components/recap/recapData';
 
 const WEEKLY_QUOTES = [
@@ -281,6 +282,12 @@ export default function Home() {
   );
   const yearChaptersRead = yearLogs.length;
 
+  // Book and chapter counts follow the This Year / All Time switch; everything else uses every log.
+  const [bookView, setBookView] = useBookView(currentYear);
+  const [showYearTip, dismissYearTip] = useYearViewTip(currentYear, bookView);
+  const countLogs = bookView === 'year' ? yearLogs : allTimeLogs;
+  const viewSuffix = bookView === 'year' ? ` in ${currentYear}` : '';
+
   const weekAgo = new Date(now);
   weekAgo.setDate(weekAgo.getDate() - 7);
   const weekStart = getDateKey(weekAgo);
@@ -399,11 +406,11 @@ export default function Home() {
     return true;
   });
 
-  // Pre-computed maps: O(n) once per allTimeLogs change instead of O(n) per book/chapter render
+  // Pre-computed maps: O(n) once per log change instead of O(n) per book/chapter render
   const bookStatsMap = useMemo(() => {
     // Per book: track read count per chapter, then take the minimum (= full completions)
     const perBookChapterCounts = {};
-    allTimeLogs.forEach((log) => {
+    countLogs.forEach((log) => {
       if (!perBookChapterCounts[log.bookIndex]) perBookChapterCounts[log.bookIndex] = {};
       const counts = perBookChapterCounts[log.bookIndex];
       counts[log.chapter] = (counts[log.chapter] || 0) + 1;
@@ -417,15 +424,15 @@ export default function Home() {
       map[book.index] = { completions, passRead };
     });
     return map;
-  }, [allTimeLogs]);
+  }, [countLogs]);
 
   const chapterStatsMap = useMemo(() => {
     const map = {};
-    allTimeLogs.forEach((log) => {
+    countLogs.forEach((log) => {
       map[log.chapterId] = (map[log.chapterId] || 0) + 1;
     });
     return map;
-  }, [allTimeLogs]);
+  }, [countLogs]);
 
   const getBookStats = (book) => bookStatsMap[book.index] || { completions: 0, passRead: 0 };
 
@@ -604,10 +611,13 @@ export default function Home() {
               </div>
             )}
 
+            <BookViewToggle view={bookView} onChange={(v) => { setBookView(v); if (showYearTip) dismissYearTip(); }} year={currentYear} />
+            {showYearTip && <YearViewTip year={currentYear} onDismiss={dismissYearTip} />}
+
             <div className="flex gap-2 mb-5">
               <button
                 onClick={() => setSelectedTestamentFilter('OT')}
-                aria-label={testamentCompletions.OT > 0 ? `Old Testament, read ${testamentCompletions.OT} ${testamentCompletions.OT === 1 ? 'time' : 'times'}` : undefined}
+                aria-label={testamentCompletions.OT > 0 ? `Old Testament, read ${testamentCompletions.OT} ${testamentCompletions.OT === 1 ? 'time' : 'times'}${viewSuffix}` : undefined}
                 className="relative flex-1 min-w-0 h-10 text-sm max-[359px]:text-xs font-semibold rounded-xl transition-all whitespace-nowrap"
                 style={selectedTestamentFilter === 'OT' ? {
                   background: 'rgba(34,197,94,0.12)',
@@ -626,7 +636,7 @@ export default function Home() {
               </button>
               <button
                 onClick={() => setSelectedTestamentFilter('NT')}
-                aria-label={testamentCompletions.NT > 0 ? `New Testament, read ${testamentCompletions.NT} ${testamentCompletions.NT === 1 ? 'time' : 'times'}` : undefined}
+                aria-label={testamentCompletions.NT > 0 ? `New Testament, read ${testamentCompletions.NT} ${testamentCompletions.NT === 1 ? 'time' : 'times'}${viewSuffix}` : undefined}
                 className="relative flex-1 min-w-0 h-10 text-sm max-[359px]:text-xs font-semibold rounded-xl transition-all whitespace-nowrap"
                 style={selectedTestamentFilter === 'NT' ? {
                   background: 'rgba(34,197,94,0.12)',
@@ -732,6 +742,7 @@ export default function Home() {
             </div>
             <p key={isReadModeActive ? 'read' : 'mark'} className="text-xs text-center mb-5 animate-in fade-in duration-200" style={{ opacity: 0.55, color: 'inherit' }}>
               {isReadModeActive ? '📖 Tap a chapter to read' : '✅ Tap a chapter to mark complete'}
+              {bookView === 'year' && ` · showing ${currentYear}`}
             </p>
             <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-3.5">
               {Array.from({ length: selectedBook.chapters }, (_, i) => i + 1).map((chapter) => {
