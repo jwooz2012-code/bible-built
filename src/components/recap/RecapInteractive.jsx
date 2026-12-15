@@ -173,7 +173,7 @@ export const SHARE_THEMES = {
     bg: 'linear-gradient(160deg, #050A1F 0%, #0B1437 40%, #1E3A8A 80%, #0369A1 115%)',
     text: '#FFFFFF', soft: 'rgba(255,255,255,0.14)', line: 'rgba(255,255,255,0.25)',
     glowA: 'rgba(250,204,21,0.26)', glowB: 'rgba(56,189,248,0.30)', sparkle: '#FDE68A',
-    tiles: ['rgba(56,189,248,0.24)', 'rgba(250,204,21,0.22)', 'rgba(129,140,248,0.24)', 'rgba(255,255,255,0.12)'],
+    tiles: ['rgba(56,189,248,0.22)', 'rgba(99,102,241,0.28)', 'rgba(45,212,191,0.20)', 'rgba(147,197,253,0.18)'],
     pillBg: '#FACC15', pillText: '#0B1437', verseBg: 'rgba(0,0,0,0.28)', circleShadow: 'rgba(0,5,30,0.45)',
   },
   parchment: {
@@ -195,80 +195,96 @@ function Sparkle({ style, size = 14, color }) {
   return <span style={{ position: 'absolute', fontSize: size, color, lineHeight: 1, ...style }}>✦</span>;
 }
 
+// Spaced-out capitals leave a trailing gap after the last letter; the same gap on the
+// left keeps them truly centered.
+const tracked = (em) => ({ letterSpacing: `${em}em`, paddingLeft: `${em}em` });
+
+// Every pill, circle and tile centers its contents with flexbox at a normal line
+// height, so text sits in the middle on any phone's font and in the saved picture.
 export function ShareCardBody({ recap, stats, verse, nextYear, theme = SHARE_THEMES[DEFAULT_SHARE_THEME] }) {
   const t = theme;
   const persona = recap.personality;
   const name = persona ? persona.name : `${recap.reads.toLocaleString()} ${recap.reads === 1 ? 'chapter' : 'chapters'}`;
   const nameSize = name.length > 12 ? 30 : name.length > 8 ? 36 : 42;
+  const center = { display: 'flex', alignItems: 'center', justifyContent: 'center' };
   return (
     <div
       style={{
         width: 360, height: 640, position: 'relative', overflow: 'hidden', background: t.bg, color: t.text,
-        padding: '26px 24px 20px', display: 'flex', flexDirection: 'column', fontFamily: 'inherit', boxSizing: 'border-box',
+        padding: '24px 24px 18px', display: 'flex', flexDirection: 'column', alignItems: 'stretch', justifyContent: 'space-between',
+        fontFamily: 'inherit', lineHeight: 'normal', boxSizing: 'border-box', textAlign: 'center',
       }}
     >
       {/* Soft glows and sparkles */}
       <div style={{ position: 'absolute', top: -90, right: -70, width: 260, height: 260, borderRadius: 999, background: `radial-gradient(circle, ${t.glowA} 0%, ${fadeOf(t.glowA)} 70%)` }} />
       <div style={{ position: 'absolute', bottom: -110, left: -80, width: 280, height: 280, borderRadius: 999, background: `radial-gradient(circle, ${t.glowB} 0%, ${fadeOf(t.glowB)} 70%)` }} />
-      <Sparkle color={t.sparkle} style={{ top: 70, left: 26, opacity: 0.7 }} size={12} />
-      <Sparkle color={t.sparkle} style={{ top: 118, right: 34, opacity: 0.85 }} size={18} />
-      <Sparkle color={t.sparkle} style={{ top: 40, right: 110, opacity: 0.5 }} size={10} />
-      <Sparkle color={t.sparkle} style={{ top: 236, left: 30, opacity: 0.55 }} size={9} />
+      <Sparkle color={t.sparkle} style={{ top: 72, left: 30, opacity: 0.7 }} size={12} />
+      <Sparkle color={t.sparkle} style={{ top: 112, right: 36, opacity: 0.85 }} size={18} />
+      <Sparkle color={t.sparkle} style={{ top: 228, left: 34, opacity: 0.55 }} size={9} />
+      <Sparkle color={t.sparkle} style={{ top: 214, right: 52, opacity: 0.45 }} size={10} />
 
-      <div style={{ position: 'relative', display: 'flex', justifyContent: 'center' }}>
-        <span style={{ display: 'inline-block', fontSize: 10.5, lineHeight: '16px', fontWeight: 800, letterSpacing: '0.22em', textTransform: 'uppercase', background: t.soft, border: `1px solid ${t.line}`, borderRadius: 999, padding: '4px 12px 6px 14px' }}>
-          My {recap.year} in the Word
+      {/* Header pill */}
+      <div style={{ position: 'relative', ...center }}>
+        <span data-part="header-pill" style={{ ...center, height: 26, padding: '0 14px', borderRadius: 999, background: t.soft, border: `1px solid ${t.line}`, boxSizing: 'border-box' }}>
+          <span style={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', ...tracked(0.22) }}>My {recap.year} in the Word</span>
         </span>
       </div>
 
-      {/* Hero: who you read like */}
-      <div style={{ position: 'relative', textAlign: 'center', marginTop: 12 }}>
-        <div style={{ width: 74, height: 74, margin: '0 auto', borderRadius: 999, background: 'rgba(255,255,255,0.94)', boxShadow: `0 0 0 5px ${t.soft}, 0 8px 22px ${t.circleShadow}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 40, lineHeight: '74px' }}>
-          {persona ? persona.emoji : '📖'}
+      {/* Hero: who you read like. The sections share the leftover space evenly. */}
+      <div style={{ position: 'relative', ...center, flexDirection: 'column' }}>
+        <div
+          data-part="emoji-circle"
+          style={{ ...center, width: 76, height: 76, borderRadius: 999, background: 'rgba(255,255,255,0.95)', boxShadow: `0 0 0 5px ${t.soft}, 0 8px 22px ${t.circleShadow}`, fontSize: 40 }}
+        >
+          <span style={{ display: 'block', lineHeight: 1 }}>{persona ? persona.emoji : '📖'}</span>
         </div>
-        <p style={{ fontSize: 11, lineHeight: '16px', fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase', opacity: 0.85, marginTop: 12 }}>
+        <p style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', opacity: 0.85, marginTop: 16, ...tracked(0.22) }}>
           {persona ? 'I read like' : 'This year I read'}
         </p>
-        <p style={{ fontSize: nameSize, fontWeight: 900, lineHeight: 1.18, letterSpacing: '-0.02em', marginTop: 2 }}>{name}</p>
+        <p data-part="name" style={{ fontSize: nameSize, fontWeight: 900, letterSpacing: '-0.02em', marginTop: 2 }}>{name}</p>
         {persona && (
-          <div style={{ display: 'flex', justifyContent: 'center', marginTop: 15 }}>
-            <span data-capture-lift style={{ display: 'inline-block', fontSize: 12, lineHeight: '18px', fontWeight: 800, color: t.pillText, background: t.pillBg, borderRadius: 999, padding: '3px 12px' }}>
-              {persona.title}
-            </span>
-          </div>
+          <span data-part="title-pill" style={{ ...center, height: 24, padding: '0 12px', marginTop: 8, borderRadius: 999, background: t.pillBg, color: t.pillText, fontSize: 12, fontWeight: 800, boxSizing: 'border-box' }}>
+            {persona.title}
+          </span>
         )}
         {persona?.fun && (
-          <p style={{ fontSize: 12.5, fontWeight: 600, opacity: 0.92, marginTop: 9, lineHeight: 1.35, padding: '0 8px' }}>{persona.fun}</p>
+          <p style={{ fontSize: 12.5, fontWeight: 600, opacity: 0.92, marginTop: 10, padding: '0 10px', lineHeight: 1.35 }}>{persona.fun}</p>
         )}
       </div>
 
-      {/* Stats */}
-      <div style={{ position: 'relative', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
+      {/* Stats: each tile centered, emoji beside the number */}
+      <div style={{ position: 'relative' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
         {stats.map(([emoji, value, label], i) => (
-          <div key={label} style={{ background: t.tiles[i % t.tiles.length], border: `1px solid ${t.line}`, borderRadius: 16, padding: '9px 12px 8px' }}>
-            <p style={{ fontSize: 22, fontWeight: 900, lineHeight: 1.1 }}>
-              <span style={{ fontSize: 15, marginRight: 5 }}>{emoji}</span>{value}
-            </p>
-            <p style={{ fontSize: 11, fontWeight: 600, opacity: 0.85, marginTop: 2 }}>{label}</p>
+          <div
+            key={label}
+            data-part="tile"
+            style={{ ...center, flexDirection: 'column', height: 62, borderRadius: 16, background: t.tiles[i % t.tiles.length], border: `1px solid ${t.line}`, boxSizing: 'border-box' }}
+          >
+            <span style={{ ...center, gap: 6 }}>
+              <span style={{ fontSize: 15, lineHeight: 1 }}>{emoji}</span>
+              <span style={{ fontSize: 22, fontWeight: 900, lineHeight: 1 }}>{value}</span>
+            </span>
+            <span style={{ fontSize: 11, fontWeight: 600, opacity: 0.85, marginTop: 5, lineHeight: 1 }}>{label}</span>
           </div>
         ))}
       </div>
-
       {recap.topBook && (
-        <p style={{ position: 'relative', fontSize: 12.5, marginTop: 11, textAlign: 'center', opacity: 0.95 }}>
+        <p style={{ fontSize: 12.5, marginTop: 12, opacity: 0.95 }}>
           🏆 Top book: <span style={{ fontWeight: 800 }}>{recap.topBook.name}</span>
           {recap.booksFinished.length > 0 ? ` · ${recap.booksFinished.length} ${recap.booksFinished.length === 1 ? 'book' : 'books'} finished` : ''}
         </p>
       )}
-
-      {/* Verse for the new year */}
-      <div style={{ position: 'relative', marginTop: 'auto', background: t.verseBg, border: `1px solid ${t.line}`, borderRadius: 16, padding: '11px 14px' }}>
-        <p style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '0.2em', textTransform: 'uppercase', opacity: 0.8 }}>My verse for {nextYear}</p>
-        <p style={{ fontSize: 13, lineHeight: 1.45, fontFamily: 'Georgia, serif', marginTop: 5 }}>“{verse.text}”</p>
-        <p style={{ fontSize: 11, opacity: 0.8, marginTop: 4 }}>{verse.ref}</p>
       </div>
 
-      <p style={{ position: 'relative', textAlign: 'center', fontSize: 10.5, fontWeight: 800, letterSpacing: '0.3em', textTransform: 'uppercase', opacity: 0.75, marginTop: 12 }}>
+      {/* Verse for the new year */}
+      <div data-part="verse" style={{ position: 'relative', background: t.verseBg, border: `1px solid ${t.line}`, borderRadius: 16, padding: '12px 16px 13px' }}>
+        <p style={{ fontSize: 9.5, fontWeight: 800, textTransform: 'uppercase', opacity: 0.8, ...tracked(0.2) }}>My verse for {nextYear}</p>
+        <p style={{ fontSize: 13, lineHeight: 1.45, fontFamily: 'Georgia, serif', marginTop: 6 }}>“{verse.text}”</p>
+        <p style={{ fontSize: 11, fontWeight: 600, opacity: 0.8, marginTop: 5 }}>{verse.ref}</p>
+      </div>
+
+      <p style={{ position: 'relative', fontSize: 10, fontWeight: 800, textTransform: 'uppercase', opacity: 0.75, ...tracked(0.3) }}>
         ✦ Bible Built ✦
       </p>
     </div>
