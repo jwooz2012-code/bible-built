@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { X } from 'lucide-react';
 import { triggerHaptic } from '@/components/utils/haptics';
 
@@ -23,17 +23,53 @@ const readSaved = (currentYear) => {
   }
 };
 
-export function useBookView(currentYear) {
-  const [view, setViewState] = useState(
-    () => readSaved(currentYear) ?? (currentYear >= FRESH_START_YEAR ? 'year' : 'all')
-  );
+// The current year, kept fresh: if the app stays open past midnight on New Year's Eve
+// (or comes back from the background in a new year), Home re-renders for the new year.
+function useLiveYear() {
+  const [year, setYear] = useState(() => new Date().getFullYear());
+  useEffect(() => {
+    let timer;
+    const check = () => {
+      const now = new Date().getFullYear();
+      if (now !== year) setYear(now);
+      else arm();
+    };
+    // setTimeout tops out near 24.8 days, so far-off New Years re-arm along the way.
+    const arm = () => {
+      clearTimeout(timer);
+      const wait = new Date(year + 1, 0, 1).getTime() - Date.now() + 500;
+      timer = setTimeout(check, Math.min(Math.max(wait, 1000), 2147483000));
+    };
+    arm();
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', check);
+    };
+  }, [year]);
+  return year;
+}
+
+const startingView = (year) => readSaved(year) ?? (year >= FRESH_START_YEAR ? 'year' : 'all');
+
+export function useBookView() {
+  const year = useLiveYear();
+  const [state, setState] = useState(() => ({ year, view: startingView(year) }));
+  let { view } = state;
+  if (state.year !== year) {
+    // A new year began while the app was open: pick that year's starting view.
+    view = startingView(year);
+    setState({ year, view });
+  }
   const setView = useCallback((next) => {
-    setViewState(next);
+    setState({ year, view: next });
     try {
-      localStorage.setItem(VIEW_KEY, JSON.stringify({ view: next, year: currentYear }));
+      localStorage.setItem(VIEW_KEY, JSON.stringify({ view: next, year }));
     } catch { /* private mode: the choice just isn't remembered */ }
-  }, [currentYear]);
-  return [view, setView];
+  }, [year]);
+  return [view, setView, year];
 }
 
 export function useYearViewTip(currentYear, view) {

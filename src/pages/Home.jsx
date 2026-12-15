@@ -283,7 +283,8 @@ export default function Home() {
   const yearChaptersRead = yearLogs.length;
 
   // Book and chapter counts follow the This Year / All Time switch; everything else uses every log.
-  const [bookView, setBookView] = useBookView(currentYear);
+  // useBookView also re-renders Home if a new year starts while the app is open.
+  const [bookView, setBookView] = useBookView();
   const [showYearTip, dismissYearTip] = useYearViewTip(currentYear, bookView);
   const countLogs = bookView === 'year' ? yearLogs : allTimeLogs;
   const viewSuffix = bookView === 'year' ? ` in ${currentYear}` : '';
@@ -590,6 +591,10 @@ export default function Home() {
 
             <DailyTrivia logs={allTimeLogs} />
 
+            {/* Above everything it changes: Continue Reading, the testament counters and the books. */}
+            <BookViewToggle view={bookView} onChange={(v) => { setBookView(v); if (showYearTip) dismissYearTip(); }} year={currentYear} />
+            {showYearTip && <YearViewTip year={currentYear} onDismiss={dismissYearTip} />}
+
             {recentBooks.length > 0 && (
               <div className="mb-6">
                 <h2 className="text-lg font-semibold text-foreground mb-3">Continue Reading</h2>
@@ -610,9 +615,6 @@ export default function Home() {
                 </div>
               </div>
             )}
-
-            <BookViewToggle view={bookView} onChange={(v) => { setBookView(v); if (showYearTip) dismissYearTip(); }} year={currentYear} />
-            {showYearTip && <YearViewTip year={currentYear} onDismiss={dismissYearTip} />}
 
             <div className="flex gap-2 mb-5">
               <button
