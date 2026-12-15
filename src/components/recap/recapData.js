@@ -65,32 +65,99 @@ export function comparisonFor(reads) {
   return { label, times };
 }
 
-// A playful title for how someone read this year, with a line and a verse (KJV).
+// "You read like…": a Bible character for how someone read this year, with a
+// title, a line, a playful aside and a verse (KJV).
 const PERSONALITIES = {
-  faithful: { title: 'The Faithful', line: 'You kept showing up, day after day.', verse: 'And let us not be weary in well doing: for in due season we shall reap, if we faint not.', ref: 'Galatians 6:9' },
-  explorer: { title: 'The Explorer', line: 'You wandered all over Scripture this year.', verse: 'Open thou mine eyes, that I may behold wondrous things out of thy law.', ref: 'Psalm 119:18' },
-  worshiper: { title: 'The Worshiper', line: 'The Psalms were your song this year.', verse: 'I will bless the LORD at all times: his praise shall continually be in my mouth.', ref: 'Psalm 34:1' },
-  wisdom: { title: 'The Wisdom Seeker', line: 'You went looking for wisdom, and found it.', verse: 'For the LORD giveth wisdom: out of his mouth cometh knowledge and understanding.', ref: 'Proverbs 2:6' },
-  disciple: { title: 'The Disciple', line: 'You spent your year walking with Jesus.', verse: 'If ye continue in my word, then are ye my disciples indeed.', ref: 'John 8:31' },
-  foundation: { title: 'The Foundation Builder', line: 'You started at the beginning and built from there.', verse: '…a wise man, which built his house upon a rock.', ref: 'Matthew 7:24' },
-  chronicler: { title: 'The Chronicler', line: "You lived in the stories of God's people.", verse: 'I will remember the works of the LORD: surely I will remember thy wonders of old.', ref: 'Psalm 77:11' },
-  watchman: { title: 'The Watchman', line: 'You listened closely to the prophets.', verse: 'I will stand upon my watch… and will watch to see what he will say unto me.', ref: 'Habakkuk 2:1' },
-  missionary: { title: 'The Missionary', line: 'You followed the early church across the world.', verse: 'Ye shall be witnesses unto me… unto the uttermost part of the earth.', ref: 'Acts 1:8' },
-  churchBuilder: { title: 'The Church Builder', line: 'The letters to the early church shaped your year.', verse: 'Built upon the foundation of the apostles and prophets, Jesus Christ himself being the chief corner stone.', ref: 'Ephesians 2:20' },
-  overcomer: { title: 'The Overcomer', line: 'You read to the very end of the story.', verse: 'To him that overcometh will I grant to sit with me in my throne.', ref: 'Revelation 3:21' },
-  builder: { title: 'The Builder', line: 'Chapter by chapter, you built something that lasts.', verse: 'But ye, beloved, building up yourselves on your most holy faith…', ref: 'Jude 1:20' },
+  faithful: {
+    key: 'faithful', emoji: '🦁', name: 'Daniel', title: 'The Faithful One',
+    line: 'You showed up day after day, like Daniel, who prayed three times a day no matter what.',
+    fun: 'Lions optional. 🦁',
+    verse: '…he kneeled upon his knees three times a day, and prayed, and gave thanks before his God, as he did aforetime.', ref: 'Daniel 6:10',
+  },
+  explorer: {
+    key: 'explorer', emoji: '🧭', name: 'Paul', title: 'The Explorer',
+    line: 'Like Paul on his missionary journeys, you went all over Scripture this year.',
+    fun: 'Paul was shipwrecked three times. Hopefully your year went smoother. ⛵',
+    verse: 'All scripture is given by inspiration of God, and is profitable…', ref: '2 Timothy 3:16',
+  },
+  worshiper: {
+    key: 'worshiper', emoji: '🎶', name: 'David', title: 'The Worshiper',
+    line: 'Like David with his harp, the Psalms were your song this year.',
+    fun: 'Giant-slaying optional. 🪨',
+    verse: 'I will bless the LORD at all times: his praise shall continually be in my mouth.', ref: 'Psalm 34:1',
+  },
+  wisdom: {
+    key: 'wisdom', emoji: '👑', name: 'Solomon', title: 'The Wisdom Seeker',
+    line: 'Like Solomon, you asked for wisdom and kept digging for more.',
+    fun: 'Solomon spoke 3,000 proverbs. You read a good few of them. 📜',
+    verse: 'For the LORD giveth wisdom: out of his mouth cometh knowledge and understanding.', ref: 'Proverbs 2:6',
+  },
+  listener: {
+    key: 'listener', emoji: '🕊️', name: 'Mary of Bethany', title: 'The Listener',
+    line: 'Like Mary, who sat at the feet of Jesus, you spent your year close to Him.',
+    fun: 'Martha says the dishes can wait. 🍽️',
+    verse: 'But one thing is needful: and Mary hath chosen that good part, which shall not be taken away from her.', ref: 'Luke 10:42',
+  },
+  trailblazer: {
+    key: 'trailblazer', emoji: '⛰️', name: 'Moses', title: 'The Trailblazer',
+    line: 'Like Moses, you went up the mountain and into the very foundations of the Word.',
+    fun: 'Forty years in the wilderness? You covered it in one. 🏜️',
+    verse: 'And these words, which I command thee this day, shall be in thine heart.', ref: 'Deuteronomy 6:6',
+  },
+  chronicler: {
+    key: 'chronicler', emoji: '📜', name: 'Ezra', title: 'The Chronicler',
+    line: "Like Ezra the scribe, you set your heart on the story of God's people.",
+    fun: 'You met more kings this year than most people meet in a lifetime. 👑',
+    verse: 'For Ezra had prepared his heart to seek the law of the LORD, and to do it…', ref: 'Ezra 7:10',
+  },
+  messenger: {
+    key: 'messenger', emoji: '🔥', name: 'Isaiah', title: 'The Messenger',
+    line: "You listened closely to the prophets. When God called, you said, 'Here am I.'",
+    fun: 'No burning coal required. 🔥',
+    verse: 'Whom shall I send, and who will go for us? Then said I, Here am I; send me.', ref: 'Isaiah 6:8',
+  },
+  secondChance: {
+    key: 'secondChance', emoji: '🐋', name: 'Jonah', title: 'The Second-Chancer',
+    line: "You spent your year with the short but mighty prophets, and found God's mercy bigger than any fish.",
+    fun: 'A whale of a year. Three days in a fish not included. 🐋',
+    verse: '…thou art a gracious God, and merciful, slow to anger, and of great kindness…', ref: 'Jonah 4:2',
+  },
+  witness: {
+    key: 'witness', emoji: '🎣', name: 'Peter', title: 'The Witness',
+    line: 'Like Peter at Pentecost, you watched the early church catch fire.',
+    fun: 'From fisherman to fisher of men. 🎣',
+    verse: 'Ye shall be witnesses unto me… unto the uttermost part of the earth.', ref: 'Acts 1:8',
+  },
+  student: {
+    key: 'student', emoji: '✉️', name: 'Timothy', title: 'The Letter Reader',
+    line: 'Like Timothy, you learned from the letters to the early church.',
+    fun: "You've got mail… from Paul. ✉️",
+    verse: 'Study to shew thyself approved unto God, a workman that needeth not to be ashamed, rightly dividing the word of truth.', ref: '2 Timothy 2:15',
+  },
+  visionary: {
+    key: 'visionary', emoji: '🌅', name: 'John', title: 'The Visionary',
+    line: 'Like John on Patmos, you read all the way to the end of the story.',
+    fun: 'Spoiler: God wins. 🏆',
+    verse: 'And he that sat upon the throne said, Behold, I make all things new.', ref: 'Revelation 21:5',
+  },
+  builder: {
+    key: 'builder', emoji: '🧱', name: 'Nehemiah', title: 'The Builder',
+    line: 'Like Nehemiah rebuilding the wall, you built something that lasts, one chapter at a time.',
+    fun: 'Nehemiah finished the wall in 52 days. You kept building all year. 🧱',
+    verse: 'So built we the wall… for the people had a mind to work.', ref: 'Nehemiah 4:6',
+  },
 };
 
 const SECTION_PERSONALITY = {
-  Law: 'foundation',
+  Law: 'trailblazer',
   History: 'chronicler',
-  'Major Prophets': 'watchman',
-  'Minor Prophets': 'watchman',
-  Gospels: 'disciple',
-  Acts: 'missionary',
-  'Pauline Epistles': 'churchBuilder',
-  'General Epistles': 'churchBuilder',
-  Revelation: 'overcomer',
+  'Major Prophets': 'messenger',
+  'Minor Prophets': 'secondChance',
+  Gospels: 'listener',
+  Acts: 'witness',
+  'Pauline Epistles': 'student',
+  'General Epistles': 'student',
+  Revelation: 'visionary',
 };
 
 function personalityFor({ chapters, longestStreak, booksTouched, sectionCounts, topBook }) {

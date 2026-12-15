@@ -12,6 +12,8 @@ import confetti from 'canvas-confetti';
 import { computeRecap, recapYearFor, MONTHS } from '@/components/recap/recapData';
 import { useHolidayDecor, festiveConfetti, prefersReducedMotion } from '@/components/holiday/holidaySeason';
 import Snowfall from '@/components/holiday/Snowfall';
+import { PersonaReveal, VerseDraw, ShareCardBody, SharePreview, ThemePicker, SHARE_THEMES, DEFAULT_SHARE_THEME } from '@/components/recap/RecapInteractive';
+import { newYearVerseFor } from '@/components/recap/newYearVerses';
 
 // The picture tool for Share loads on its own (not with the app), once the last card is near.
 const loadHtml2canvas = () => import('html2canvas').then((m) => m.default);
@@ -23,17 +25,6 @@ const MEDAL_STYLE = {
   gold: { label: 'Gold', color: '#FACC15' },
   silver: { label: 'Silver', color: '#CBD5E1' },
   bronze: { label: 'Bronze', color: '#FB923C' },
-};
-
-const CLOSING_VERSES = {
-  christmas: {
-    text: 'Glory to God in the highest, and on earth peace, good will toward men.',
-    ref: 'Luke 2:14',
-  },
-  newYear: {
-    text: '…his compassions fail not. They are new every morning: great is thy faithfulness.',
-    ref: 'Lamentations 3:22-23',
-  },
 };
 
 const plural = (n, one, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -110,7 +101,7 @@ const dayText = (dateKey) => {
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
 };
 
-function buildCards(recap, { name, featuredText, isDecember, onPlan }) {
+function buildCards(recap, { name, featuredText, onPlan, play }) {
   const cards = [];
   const { year } = recap;
   const light = recap.reads < 10; // a lighter year: warmer, simpler wording
@@ -142,6 +133,7 @@ function buildCards(recap, { name, featuredText, isDecember, onPlan }) {
         </>
       ),
     });
+    cards.push(verseCard(recap, play));
     cards.push(goalCard(recap, onPlan, true));
     return cards;
   }
@@ -295,25 +287,12 @@ function buildCards(recap, { name, featuredText, isDecember, onPlan }) {
       id: 'personality',
       bg: 'linear-gradient(160deg, #A21CAF 0%, #2E0A3B 100%)',
       body: (
-        <>
-          <Eyebrow>Your reading personality</Eyebrow>
-          <motion.p
-            initial={{ scale: 0.85, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: 'spring', damping: 14, stiffness: 160, delay: 0.15 }}
-            className="text-[46px] leading-[1.05] font-black tracking-tight"
-          >
-            {persona.title}
-          </motion.p>
-          <p className="text-lg text-white/85 mt-4">
-            {persona.line}
-            {recap.timeOfDay ? ` Plus, you're ${recap.timeOfDay.nickname} ${recap.timeOfDay.emoji}` : ''}
-          </p>
-          <Glass className="mt-8">
-            <p className="text-lg font-serif leading-relaxed">“{persona.verse}”</p>
-            <p className="text-sm text-white/70 mt-3">{persona.ref}</p>
-          </Glass>
-        </>
+        <PersonaReveal
+          persona={persona}
+          timeOfDay={recap.timeOfDay}
+          revealed={play.personaRevealed}
+          onReveal={play.revealPersona}
+        />
       ),
     });
   }
@@ -491,49 +470,44 @@ function buildCards(recap, { name, featuredText, isDecember, onPlan }) {
     });
   }
 
+  cards.push(verseCard(recap, play));
   cards.push(goalCard(recap, onPlan, false));
 
-  const verse = isDecember ? CLOSING_VERSES.christmas : CLOSING_VERSES.newYear;
+  // The last card shows the share picture itself: what you see is what you share.
   cards.push({
     id: 'finale',
     final: true,
     shareable: true,
     confetti: true,
-    bg: isDecember
-      ? 'linear-gradient(160deg, #991B1B 0%, #14532D 100%)'
-      : 'linear-gradient(160deg, #1E3A8A 0%, #0B1437 100%)',
-    verse,
+    bg: play.theme.pageBg,
     body: (
-      <>
-        <Eyebrow>{year} in the Word</Eyebrow>
-        {persona && <p className="text-[28px] leading-tight font-black tracking-tight -mt-1 mb-4">{persona.title}</p>}
-        <div className="grid grid-cols-2 gap-3">
-          {finaleStats(recap).map(([value, label]) => (
-            <div key={label} className="p-4" style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.15)', borderRadius: 16 }}>
-              <p className="text-3xl font-black">{value}</p>
-              <p className="text-sm text-white/75 mt-0.5">{label}</p>
-            </div>
-          ))}
-        </div>
-        {recap.topBook && <p className="text-base text-white/80 mt-5">Top book: <span className="font-semibold text-white">{recap.topBook.name}</span></p>}
-        <p className="text-lg font-serif leading-relaxed mt-6">“{verse.text}”</p>
-        <p className="text-sm text-white/70 mt-2">{verse.ref}</p>
-      </>
+      <SharePreview>
+        <ShareCardBody recap={recap} stats={finaleStats(recap)} verse={play.verse} nextYear={recap.year + 1} theme={play.theme} />
+      </SharePreview>
     ),
   });
 
   return cards;
 }
 
+// A verse to carry into the new year: drawn with a tap.
+function verseCard(recap, play) {
+  return {
+    id: 'verse',
+    bg: 'linear-gradient(160deg, #0F766E 0%, #134E4A 45%, #0B1437 100%)',
+    body: <VerseDraw verse={play.verse} nextYear={recap.year + 1} drawn={play.verseDrawn} onDrawn={play.drawVerse} />,
+  };
+}
+
 function finaleStats(recap) {
   const hours = Math.round(recap.minutes / 6) / 10;
   return [
-    [recap.reads.toLocaleString(), recap.reads === 1 ? 'chapter' : 'chapters'],
-    [recap.verses.toLocaleString(), recap.verses === 1 ? 'verse' : 'verses'],
+    ['📖', recap.reads.toLocaleString(), recap.reads === 1 ? 'chapter' : 'chapters'],
+    ['✨', recap.verses.toLocaleString(), recap.verses === 1 ? 'verse' : 'verses'],
     recap.minutes < 60
-      ? [String(recap.minutes), recap.minutes === 1 ? 'minute reading' : 'minutes reading']
-      : [hours.toLocaleString(), hours === 1 ? 'hour reading' : 'hours reading'],
-    [String(recap.longestStreak), 'day streak'],
+      ? ['⏱️', String(recap.minutes), recap.minutes === 1 ? 'minute reading' : 'minutes reading']
+      : ['⏱️', hours.toLocaleString(), hours === 1 ? 'hour reading' : 'hours reading'],
+    ['🔥', String(recap.longestStreak), 'day streak'],
   ];
 }
 
@@ -569,37 +543,11 @@ function goalCard(recap, onPlan, isFinal) {
 }
 
 // The picture that's shared: a 9:16 story card (1080×1920 when saved), drawn off screen.
-function ShareCard({ recap, bg, verse, innerRef }) {
-  const persona = recap.personality;
+function ShareCard({ recap, verse, theme, innerRef }) {
   return (
     <div aria-hidden="true" style={{ position: 'fixed', left: -10000, top: 0, pointerEvents: 'none' }}>
-      <div
-        ref={innerRef}
-        style={{ width: 360, height: 640, background: bg, color: '#fff', padding: '44px 30px 34px', display: 'flex', flexDirection: 'column', fontFamily: 'inherit' }}
-      >
-        <p style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.2em', textTransform: 'uppercase', opacity: 0.75 }}>My {recap.year} in the Word</p>
-        <p style={{ fontSize: persona ? 38 : 44, fontWeight: 900, lineHeight: 1.05, letterSpacing: '-0.02em', marginTop: 14 }}>
-          {persona ? persona.title : `${recap.reads.toLocaleString()} chapters`}
-        </p>
-        {persona && <p style={{ fontSize: 15, opacity: 0.85, marginTop: 10, lineHeight: 1.4 }}>{persona.line}</p>}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 26 }}>
-          {finaleStats(recap).map(([value, label]) => (
-            <div key={label} style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.18)', borderRadius: 16, padding: '14px 14px 12px' }}>
-              <p style={{ fontSize: 28, fontWeight: 900, lineHeight: 1.1 }}>{value}</p>
-              <p style={{ fontSize: 12, opacity: 0.8, marginTop: 2 }}>{label}</p>
-            </div>
-          ))}
-        </div>
-        {recap.topBook && (
-          <p style={{ fontSize: 14, opacity: 0.85, marginTop: 18 }}>
-            Top book: <span style={{ fontWeight: 700 }}>{recap.topBook.name}</span>
-            {recap.booksFinished.length > 0 ? ` · ${plural(recap.booksFinished.length, 'book')} finished` : ''}
-          </p>
-        )}
-        <div style={{ flex: 1 }} />
-        <p style={{ fontSize: 16, lineHeight: 1.5, fontFamily: 'Georgia, serif' }}>“{verse.text}”</p>
-        <p style={{ fontSize: 12, opacity: 0.75, marginTop: 6 }}>{verse.ref}</p>
-        <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.25em', textTransform: 'uppercase', opacity: 0.6, marginTop: 22 }}>Bible Built</p>
+      <div ref={innerRef}>
+        <ShareCardBody recap={recap} stats={finaleStats(recap)} verse={verse} nextYear={recap.year + 1} theme={theme} />
       </div>
     </div>
   );
@@ -615,7 +563,6 @@ export default function YearRecap() {
   const params = new URLSearchParams(location.search);
   const now = new Date();
   const year = Number(params.get('year')) || recapYearFor(now) || now.getFullYear();
-  const isDecember = now.getMonth() === 11;
 
   const { data: logs = [], isLoading: logsLoading } = useReadingLogsRange(userId, '0000-01-01', '9999-12-31');
   const { data: marks = [], isLoading: marksLoading } = useAllMarks(userId);
@@ -630,9 +577,30 @@ export default function YearRecap() {
   const name = user?.displayName || user?.full_name?.split(' ')[0] || '';
   const close = useCallback(() => navigate(location.state?.returnTo || '/home'), [navigate, location.state]);
   const goToPlans = useCallback(() => navigate('/plans'), [navigate]);
+  // The hands-on moments; each is remembered on this phone, so going back shows what you found.
+  const nextVerse = useMemo(() => newYearVerseFor(userId, year + 1), [userId, year]);
+  const [personaRevealed, setPersonaRevealed] = useState(() => !!localStorage.getItem(`bb_recap_persona_seen_${year}`));
+  const [verseDrawn, setVerseDrawn] = useState(() => !!localStorage.getItem(`bb_recap_verse_drawn_${year}`));
+  // The share picture's look, remembered on this phone.
+  const [themeKey, setThemeKey] = useState(() => {
+    try { const k = localStorage.getItem('bb_recap_card_style'); return SHARE_THEMES[k] ? k : DEFAULT_SHARE_THEME; } catch { return DEFAULT_SHARE_THEME; }
+  });
+  const chooseTheme = useCallback((k) => {
+    setThemeKey(k);
+    try { localStorage.setItem('bb_recap_card_style', k); } catch { /* ignore */ }
+  }, []);
+  const theme = SHARE_THEMES[themeKey];
+  const play = useMemo(() => ({
+    theme,
+    verse: nextVerse,
+    personaRevealed,
+    verseDrawn,
+    revealPersona: () => { setPersonaRevealed(true); try { localStorage.setItem(`bb_recap_persona_seen_${year}`, '1'); } catch { /* ignore */ } },
+    drawVerse: () => { setVerseDrawn(true); try { localStorage.setItem(`bb_recap_verse_drawn_${year}`, '1'); } catch { /* ignore */ } },
+  }), [theme, nextVerse, personaRevealed, verseDrawn, year]);
   const cards = useMemo(
-    () => (recap ? buildCards(recap, { name, featuredText, isDecember, onPlan: goToPlans }) : []),
-    [recap, name, featuredText, isDecember, goToPlans],
+    () => (recap ? buildCards(recap, { name, featuredText, onPlan: goToPlans, play }) : []),
+    [recap, name, featuredText, goToPlans, play],
   );
 
   const [index, setIndex] = useState(0);
@@ -646,6 +614,15 @@ export default function YearRecap() {
     if (firstCard.current) { firstCard.current = false; return; }
     triggerHaptic();
   }, [index]);
+
+  // Reaching the last card earns a keepsake on Profile that reopens this recap anytime.
+  useEffect(() => {
+    if (!recap || !cards.length || index !== cards.length - 1) return;
+    const p = recap.personality;
+    try {
+      localStorage.setItem(`bb_recap_trophy_${year}`, JSON.stringify({ year, emoji: p?.emoji || '📖', name: p?.name || null }));
+    } catch { /* ignore */ }
+  }, [index, cards.length, recap, year]);
 
   // Start loading the Share picture tool a couple of cards before the end, so Share is quick.
   useEffect(() => {
@@ -690,7 +667,11 @@ export default function YearRecap() {
     setSharing(true);
     try {
       const html2canvas = await loadHtml2canvas();
-      const canvas = await html2canvas(shareRef.current, { scale: 3, useCORS: true, backgroundColor: null });
+      const canvas = await html2canvas(shareRef.current, {
+        scale: 3, useCORS: true, backgroundColor: null,
+        // The picture tool draws text a few pixels low; lift pill labels so they sit centered.
+        onclone: (doc) => doc.querySelectorAll('[data-capture-lift]').forEach((el) => { el.style.padding = '0 12px 6px'; }),
+      });
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       const file = blob && new File([blob], `bible-built-${year}.png`, { type: 'image/png' });
       if (file && navigator.canShare?.({ files: [file] })) {
@@ -724,8 +705,8 @@ export default function YearRecap() {
       onClick={onTap}
       data-recap-card={card.id}
     >
-      {showDecor && <Snowfall flakes count={26} />}
-      {card.shareable && recap && <ShareCard recap={recap} bg={card.bg} verse={card.verse} innerRef={shareRef} />}
+      {showDecor && card.id === 'intro' && <Snowfall flakes count={16} />}
+      {card.shareable && recap && <ShareCard recap={recap} verse={nextVerse} theme={theme} innerRef={shareRef} />}
 
       {/* Progress segments + close */}
       <div className="absolute left-0 right-0 top-0 px-4 z-10" style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))' }}>
@@ -754,8 +735,9 @@ export default function YearRecap() {
           dragConstraints={{ left: 0, right: 0 }}
           dragElastic={0.2}
           onDragEnd={(_, info) => { if (info.offset.x < -60) next(); else if (info.offset.x > 60) prev(); }}
+          data-card-area
           className="absolute inset-0 flex flex-col justify-center px-7"
-          style={{ paddingTop: 'calc(5rem + env(safe-area-inset-top))', paddingBottom: 'calc(7rem + env(safe-area-inset-bottom))' }}
+          style={{ paddingTop: 'calc(5rem + env(safe-area-inset-top))', paddingBottom: card.shareable ? 'calc(11rem + env(safe-area-inset-bottom))' : 'calc(7rem + env(safe-area-inset-bottom))' }}
         >
           <div className="max-w-md w-full mx-auto">
             {card.body}
@@ -765,6 +747,7 @@ export default function YearRecap() {
 
       {card.final && (
         <div className="absolute left-0 right-0 bottom-0 px-7 z-10" style={{ paddingBottom: 'calc(1.5rem + env(safe-area-inset-bottom))' }}>
+          {card.shareable && <ThemePicker value={themeKey} onChange={chooseTheme} />}
           <div className="max-w-md mx-auto flex gap-3">
             {card.shareable && (
               <button
