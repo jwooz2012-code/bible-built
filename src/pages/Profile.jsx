@@ -18,6 +18,7 @@ import { useHolidayDecor } from '@/components/holiday/holidaySeason';
 import { Link } from 'react-router-dom';
 import RecapEntryCard from '@/components/recap/RecapEntryCard';
 import { recapYearFor, showRecapEntry } from '@/components/recap/recapData';
+import RecapTrophies, { readRecapTrophies } from '@/components/recap/RecapTrophies';
 import {
   ChevronRight, Share2, UserPlus, Settings,
   Flame, BookOpen, CalendarDays, CalendarRange, Calendar, X, Users, Zap, Highlighter,
@@ -269,12 +270,19 @@ export default function Profile() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25, delay: 0.08 }}
           >
-            {/* ── Year in the Word: Dec 15 through Jan 7 ── */}
-            {recapYearFor() && showRecapEntry() && (
-              <div className="mt-6 -mb-1">
-                <RecapEntryCard year={recapYearFor()} returnTo="/profile" />
-              </div>
-            )}
+            {/* ── Year in the Word: the entry card Dec 15 – Jan 7 until it's finished, then a trophy ── */}
+            {(() => {
+              const trophies = readRecapTrophies();
+              const year = recapYearFor();
+              const showEntry = year && showRecapEntry() && !trophies.some((t) => t.year === year);
+              if (!showEntry && !trophies.length) return null;
+              return (
+                <div className="mt-6 -mb-1">
+                  {showEntry && <RecapEntryCard year={year} returnTo="/profile" />}
+                  {trophies.length > 0 && <div className={showEntry ? '' : 'mb-5'}><RecapTrophies trophies={trophies} /></div>}
+                </div>
+              );
+            })()}
 
             {/* ── Progress Summaries ── */}
             <SectionHeader title="Progress" />
