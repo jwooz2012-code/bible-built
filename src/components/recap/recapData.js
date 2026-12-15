@@ -2,6 +2,7 @@ import { BIBLE_BOOKS, TOTAL_CHAPTERS } from '@/components/bible/bibleData';
 import { computeBadgeState } from '@/components/badges/badgeEngine';
 import { getChallenge, medalRank } from '@/data/challenges';
 import { BOOK_TO_SECTION } from '@/components/bible/bibleSections';
+import { getVerseCount } from '@/utils/verseCount';
 
 // "Year in the Word" runs from December 15 through January 31; in January it
 // looks back at the year that just ended. The Home card shows Dec 15 – Jan 15.
@@ -22,7 +23,8 @@ export const recapAnnouncementId = (year) => `year-recap-${year}`;
 
 const WEEKDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const MINUTES_PER_CHAPTER = 4; // a relaxed reading pace for an average KJV chapter
+// A relaxed reading pace: about 9 seconds a KJV verse, so an average chapter (~26 verses) is ~4 minutes.
+const SECONDS_PER_VERSE = 9;
 
 // "That's like reading …": the biggest of these a reader's year reaches.
 const COMPARISONS = [
@@ -227,6 +229,12 @@ export function computeRecap({ logs = [], marks = [], attempts = [], user = null
   }
   const rereadChapters = [...readsPerChapter.values()].filter((n) => n > 1).length;
 
+  // Verses read, rereads included, from each chapter's real length; reading time follows from it.
+  let verses = 0;
+  for (const l of yearLogs) verses += getVerseCount(BIBLE_BOOKS[l.bookIndex]?.name ?? l.book, Number(l.chapter));
+  const minutes = Math.round((verses * SECONDS_PER_VERSE) / 60);
+  const minutesPerDay = daysRead > 0 ? Math.max(1, Math.round(minutes / daysRead)) : 0;
+
   const monthCounts = Array(12).fill(0);
   for (const l of yearLogs) monthCounts[Number(l.dateKey.slice(5, 7)) - 1]++;
   const bestMonthIndex = monthCounts.indexOf(Math.max(...monthCounts));
@@ -280,7 +288,7 @@ export function computeRecap({ logs = [], marks = [], attempts = [], user = null
 
   return {
     year,
-    chapters,
+    chapters, // different chapters: for "% of the Bible", books finished and the personality
     daysRead,
     longestStreak,
     percentOfBible: Math.round((chapters / TOTAL_CHAPTERS) * 100), // 0 with chapters > 0 means "less than 1%"
@@ -292,9 +300,11 @@ export function computeRecap({ logs = [], marks = [], attempts = [], user = null
     featuredHighlight: featured,
     badges,
     medals,
-    reads,
+    reads, // every chapter read, rereads included: the headline count
     rereadChapters,
-    minutes: reads * MINUTES_PER_CHAPTER,
+    verses,
+    minutes,
+    minutesPerDay,
     comparison: comparisonFor(reads),
     monthCounts,
     bestMonth: reads > 0 ? { name: MONTHS[bestMonthIndex], index: bestMonthIndex, reads: monthCounts[bestMonthIndex] } : null,
@@ -302,6 +312,6 @@ export function computeRecap({ logs = [], marks = [], attempts = [], user = null
     booksTouched: perBook.size,
     timeOfDay: timeOfDayOf(yearLogs),
     personality: personalityFor({ chapters, longestStreak, booksTouched: perBook.size, sectionCounts, topBook }),
-    goal: nextYearGoal({ chapters, year, booksFinished }),
+    goal: nextYearGoal({ chapters: reads, year, booksFinished }),
   };
 }
