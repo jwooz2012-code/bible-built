@@ -192,6 +192,13 @@ function buildCards(recap, { name, featuredText, onPlan, play }) {
               </p>
             </Glass>
           )}
+          {recap.timeFact && (
+            <Glass className={c ? 'mt-3' : 'mt-8'}>
+              <p className="text-lg leading-snug">
+                {recap.timeFact.before}<span className="font-bold">{recap.timeFact.bold}</span>{recap.timeFact.after}
+              </p>
+            </Glass>
+          )}
         </>
       ),
     });
