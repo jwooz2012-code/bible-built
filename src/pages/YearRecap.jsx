@@ -105,7 +105,7 @@ const dayText = (dateKey) => {
 function buildCards(recap, { name, featuredText, isDecember, onPlan }) {
   const cards = [];
   const { year } = recap;
-  const light = recap.chapters < 10; // a lighter year: warmer, simpler wording
+  const light = recap.reads < 10; // a lighter year: warmer, simpler wording
 
   cards.push({
     id: 'intro',
@@ -144,9 +144,14 @@ function buildCards(recap, { name, featuredText, isDecember, onPlan }) {
     body: (
       <>
         <Eyebrow>This year you read</Eyebrow>
-        <Big><CountUp value={recap.chapters} /></Big>
-        <p className="text-2xl font-bold mt-2">{recap.chapters === 1 ? 'chapter' : 'chapters'}</p>
+        <Big><CountUp value={recap.reads} /></Big>
+        <p className="text-2xl font-bold mt-2">{recap.reads === 1 ? 'chapter' : 'chapters'}</p>
         <p className="text-lg text-white/80 mt-6">on {plural(recap.daysRead, 'different day')}.</p>
+        <Glass className="mt-6">
+          <p className="text-lg leading-snug">
+            That&apos;s <span className="font-bold">{plural(recap.verses, 'verse')}</span> of Scripture. ✨
+          </p>
+        </Glass>
         {recap.rereadChapters > 0 && (
           <p className="text-base text-white/70 mt-3">
             And you came back to some favorites: {plural(recap.rereadChapters, 'chapter')} read more than once.
@@ -166,7 +171,11 @@ function buildCards(recap, { name, featuredText, isDecember, onPlan }) {
         <>
           <Eyebrow>How far you went</Eyebrow>
           <p className="text-[52px] leading-none font-black tracking-tight">{hoursText(recap.minutes)}</p>
-          <p className="text-xl font-semibold mt-3">in the Word, give or take</p>
+          <p className="text-xl font-semibold mt-3">in the Word this year</p>
+          <p className="text-lg text-white/80 mt-5">
+            {recap.minutes >= 60 ? <>That&apos;s {recap.minutes.toLocaleString()} minutes, about </> : 'About '}
+            <span className="font-bold text-white">{plural(recap.minutesPerDay, 'minute')}</span> on each day you read.
+          </p>
           {c && (
             <Glass className="mt-8">
               <p className="text-lg leading-snug">
@@ -358,7 +367,7 @@ function buildCards(recap, { name, featuredText, isDecember, onPlan }) {
           </p>
           <p className="text-xl font-semibold mt-3">on {dayText(recap.firstRead.dateKey)}.</p>
           <p className="text-lg text-white/80 mt-10">
-            {recap.chapters > 1 ? `${plural(recap.chapters - 1, 'chapter')} later, look how far you've come.` : 'One chapter, and the story began.'}
+            {recap.reads > 1 ? `${plural(recap.reads - 1, 'chapter')} later, look how far you've come.` : 'One chapter, and the story began.'}
           </p>
         </>
       ),
@@ -466,12 +475,14 @@ function buildCards(recap, { name, featuredText, isDecember, onPlan }) {
 }
 
 function finaleStats(recap) {
-  const pct = recap.percentOfBible;
+  const hours = Math.round(recap.minutes / 6) / 10;
   return [
-    [recap.chapters.toLocaleString(), recap.chapters === 1 ? 'chapter' : 'chapters'],
-    [recap.daysRead.toLocaleString(), recap.daysRead === 1 ? 'day read' : 'days read'],
+    [recap.reads.toLocaleString(), recap.reads === 1 ? 'chapter' : 'chapters'],
+    [recap.verses.toLocaleString(), recap.verses === 1 ? 'verse' : 'verses'],
+    recap.minutes < 60
+      ? [String(recap.minutes), recap.minutes === 1 ? 'minute reading' : 'minutes reading']
+      : [hours.toLocaleString(), hours === 1 ? 'hour reading' : 'hours reading'],
     [String(recap.longestStreak), 'day streak'],
-    [pct > 0 ? `${pct}%` : '<1%', 'of the Bible'],
   ];
 }
 
@@ -517,7 +528,7 @@ function ShareCard({ recap, bg, verse, innerRef }) {
       >
         <p style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.2em', textTransform: 'uppercase', opacity: 0.75 }}>My {recap.year} in the Word</p>
         <p style={{ fontSize: persona ? 38 : 44, fontWeight: 900, lineHeight: 1.05, letterSpacing: '-0.02em', marginTop: 14 }}>
-          {persona ? persona.title : `${recap.chapters.toLocaleString()} chapters`}
+          {persona ? persona.title : `${recap.reads.toLocaleString()} chapters`}
         </p>
         {persona && <p style={{ fontSize: 15, opacity: 0.85, marginTop: 10, lineHeight: 1.4 }}>{persona.line}</p>}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 26 }}>
