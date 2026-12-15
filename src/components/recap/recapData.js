@@ -65,6 +65,40 @@ export function comparisonFor(reads) {
   return { label, times };
 }
 
+// A fun, real-world way to picture the time someone spent reading. The facts
+// get bigger as the time goes up; past 72 hours the fact counts whole days.
+// Thresholds are in minutes and sit a little past each real figure so the
+// "longer than" claims stay true.
+const TIME_FACTS = [
+  [3600, "That's almost ", 'the whole Bible read aloud', ', which takes about 75 hours. 🎧'],
+  [3120, "That's longer than ", 'the train ride from Chicago to San Francisco', '. 🚂'],
+  [2460, "That's about the time it takes to ", 'drive from New York to Los Angeles', '. 🚗'],
+  [1800, "That's longer than ", "Mary and Joseph's walk from Nazareth to Bethlehem", ', about 90 miles. 🫏'],
+  [1440, "That's ", 'a full day and night', ' in the Word. ☀️🌙'],
+  [1200, "That's longer than ", "the world's longest nonstop flight", '. 🌏'],
+  [720, "That's like reading from ", 'sunrise to sunset', '. 🌅'],
+  [480, "That's ", "a full night's sleep", '. Except you were wide awake. 😴'],
+  [390, "That's longer than ", 'a flight from New York to Los Angeles', '. ✈️'],
+  [210, "That's longer than ", 'a flight from New York to Miami', '. 🌴'],
+  [150, "That's longer than ", 'walking the road to Emmaus', ', about 7 miles. 🚶'],
+  [125, "That's longer than ", 'the fastest marathon ever run', '. 🏃'],
+  [90, "That's as long as ", 'a movie', '. Popcorn optional. 🍿'],
+  [48, "That's longer than ", 'a full NBA game clock', '. 🏀'],
+  [30, "That's longer than ", 'a lunch break', '. 🥪'],
+];
+
+// Returns { before, bold, after } so the key phrase can be bolded, or null under 30 minutes.
+export function timeFactFor(minutes) {
+  if (!(minutes >= 30)) return null;
+  if (minutes >= 72 * 60) {
+    const days = Math.floor(minutes / 1440);
+    if (days === 3) return { before: "That's ", bold: '3 full days', after: ', as long as Jonah spent inside the whale. 🐋' };
+    return { before: "That's ", bold: `${days} full days`, after: ' in the Word, longer than the whole Bible read aloud. 📅' };
+  }
+  const [, before, bold, after] = TIME_FACTS.find(([min]) => minutes >= min);
+  return { before, bold, after };
+}
+
 // "You read like…": a Bible character for how someone read this year, with a
 // title, a line, a playful aside and a verse (KJV).
 const PERSONALITIES = {
@@ -431,6 +465,7 @@ export function computeRecap({ logs = [], marks = [], attempts = [], user = null
     testamentSplit: reads > 0 ? { ot: otPercent, nt: 100 - otPercent } : null,
     minutes,
     minutesPerDay,
+    timeFact: timeFactFor(minutes),
     comparison: comparisonFor(reads),
     monthCounts,
     bestMonth: reads > 0 ? { name: MONTHS[bestMonthIndex], index: bestMonthIndex, reads: monthCounts[bestMonthIndex] } : null,

@@ -192,6 +192,13 @@ function buildCards(recap, { name, featuredText, onPlan, play }) {
               </p>
             </Glass>
           )}
+          {recap.timeFact && (
+            <Glass className={c ? 'mt-3' : 'mt-8'}>
+              <p className="text-lg leading-snug">
+                {recap.timeFact.before}<span className="font-bold">{recap.timeFact.bold}</span>{recap.timeFact.after}
+              </p>
+            </Glass>
+          )}
         </>
       ),
     });
@@ -667,11 +674,18 @@ export default function YearRecap() {
     setSharing(true);
     try {
       const html2canvas = await loadHtml2canvas();
-      const canvas = await html2canvas(shareRef.current, {
-        scale: 3, useCORS: true, backgroundColor: null,
-        // The picture tool draws text a few pixels low; lift pill labels so they sit centered.
-        onclone: (doc) => doc.querySelectorAll('[data-capture-lift]').forEach((el) => { el.style.padding = '0 12px 6px'; }),
-      });
+      // The picture tool finds where text sits by lining up a 1×1 image beside sample text
+      // in this page. Tailwind makes images block-level, which drops that image a line and
+      // draws all text too low; keep just that measuring image inline while the picture is made.
+      const fix = document.createElement('style');
+      fix.textContent = 'img[width="1"][height="1"][src^="data:image/gif"] { display: inline !important; }';
+      document.head.appendChild(fix);
+      let canvas;
+      try {
+        canvas = await html2canvas(shareRef.current, { scale: 3, useCORS: true, backgroundColor: null });
+      } finally {
+        fix.remove();
+      }
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       const file = blob && new File([blob], `bible-built-${year}.png`, { type: 'image/png' });
       if (file && navigator.canShare?.({ files: [file] })) {
