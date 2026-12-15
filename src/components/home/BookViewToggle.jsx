@@ -8,7 +8,7 @@ import { triggerHaptic } from '@/components/utils/haptics';
 
 const VIEW_KEY = 'bb_book_view';
 const TIP_KEY = 'bb_year_view_tip_seen';
-// The switch arrives in 2026; from Jan 1 2027 everyone starts on the year view once.
+// The switch appears on Jan 1 2027, and everyone starts on the year view once.
 const FRESH_START_YEAR = 2027;
 
 const readSaved = (currentYear) => {
@@ -54,8 +54,11 @@ function useLiveYear() {
 
 const startingView = (year) => readSaved(year) ?? (year >= FRESH_START_YEAR ? 'year' : 'all');
 
+// Returns [view, setView, year, showToggle]. Before the fresh start the switch stays
+// hidden and Home always shows All Time; any choice saved then is left in storage.
 export function useBookView() {
   const year = useLiveYear();
+  const showToggle = year >= FRESH_START_YEAR;
   const [state, setState] = useState(() => ({ year, view: startingView(year) }));
   let { view } = state;
   if (state.year !== year) {
@@ -69,7 +72,7 @@ export function useBookView() {
       localStorage.setItem(VIEW_KEY, JSON.stringify({ view: next, year }));
     } catch { /* private mode: the choice just isn't remembered */ }
   }, [year]);
-  return [view, setView, year];
+  return [showToggle ? view : 'all', setView, year, showToggle];
 }
 
 export function useYearViewTip(currentYear, view) {
