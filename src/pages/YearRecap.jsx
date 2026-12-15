@@ -97,6 +97,14 @@ const hoursText = (minutes) => {
   return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} hours`;
 };
 
+// "38% more than 2025", "2.5× your 2025", or just "way up" after a very light year.
+const growthText = ({ percent, lastYear, small }) => {
+  if (small && percent >= 100) return `Way up from ${lastYear}!`;
+  if (percent < 100) return `That's ${percent}% more than ${lastYear}!`;
+  const times = (percent + 100) / 100;
+  return `That's ${times >= 10 ? Math.round(times) : Math.round(times * 10) / 10}× your ${lastYear}!`;
+};
+
 const dayText = (dateKey) => {
   const [y, m, d] = dateKey.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
@@ -149,9 +157,17 @@ function buildCards(recap, { name, featuredText, isDecember, onPlan }) {
         <p className="text-lg text-white/80 mt-6">on {plural(recap.daysRead, 'different day')}.</p>
         <Glass className="mt-6">
           <p className="text-lg leading-snug">
-            That&apos;s <span className="font-bold">{plural(recap.verses, 'verse')}</span> of Scripture. ✨
+            That&apos;s <span className="font-bold">{plural(recap.verses, 'verse')}</span>, about{' '}
+            <span className="font-bold">{recap.words.toLocaleString()} words</span> of Scripture. ✨
           </p>
         </Glass>
+        {recap.growth ? (
+          <p className="text-lg font-semibold mt-4">
+            📈 {growthText(recap.growth)}
+          </p>
+        ) : recap.firstYear ? (
+          <p className="text-lg font-semibold mt-4">Your first year with Bible Built. What a start! 🌱</p>
+        ) : null}
         {recap.rereadChapters > 0 && (
           <p className="text-base text-white/70 mt-3">
             And you came back to some favorites: {plural(recap.rereadChapters, 'chapter')} read more than once.
@@ -221,6 +237,28 @@ function buildCards(recap, { name, featuredText, isDecember, onPlan }) {
         ) : (
           <p className="text-lg text-white/80 mt-7">{light ? 'Small steps still move you forward.' : 'Every chapter counts.'}</p>
         )}
+        {recap.testamentSplit && (
+          <div className="mt-8">
+            <div className="flex h-2.5 rounded-full overflow-hidden bg-white/15" aria-hidden="true">
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${recap.testamentSplit.ot}%` }}
+                transition={{ duration: 0.8, ease: 'easeOut', delay: 0.4 }}
+                style={{ background: '#FBBF24' }}
+              />
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${recap.testamentSplit.nt}%` }}
+                transition={{ duration: 0.8, ease: 'easeOut', delay: 0.4 }}
+                style={{ background: '#7DD3FC' }}
+              />
+            </div>
+            <p className="text-sm text-white/80 mt-2.5 flex justify-between gap-3">
+              {recap.testamentSplit.ot > 0 && <span><span style={{ color: '#FBBF24' }}>●</span> Old Testament {recap.testamentSplit.ot}%</span>}
+              {recap.testamentSplit.nt > 0 && <span><span style={{ color: '#7DD3FC' }}>●</span> New Testament {recap.testamentSplit.nt}%</span>}
+            </p>
+          </div>
+        )}
       </>
     ),
   });
@@ -238,6 +276,13 @@ function buildCards(recap, { name, featuredText, isDecember, onPlan }) {
             <p className="text-lg text-white/80 mt-10">
               Out of <span className="font-semibold text-white">{recap.booksTouched} books</span> you opened this year.
             </p>
+          )}
+          {recap.mostRead && (
+            <Glass className="mt-6">
+              <p className="text-sm text-white/70">Your most-visited chapter</p>
+              <p className="text-2xl font-bold mt-1">{recap.mostRead.label}</p>
+              <p className="text-base text-white/80 mt-0.5">read {recap.mostRead.times} times 💛</p>
+            </Glass>
           )}
         </>
       ),
@@ -328,6 +373,12 @@ function buildCards(recap, { name, featuredText, isDecember, onPlan }) {
               </div>
             ))}
           </div>
+          {recap.biggestDay && (
+            <p className="text-lg text-white/85 mt-8">
+              Your biggest day: <span className="font-semibold text-white">{dayText(recap.biggestDay.dateKey)}</span>,
+              with {plural(recap.biggestDay.reads, 'chapter')}. 🔥
+            </p>
+          )}
         </>
       ),
     });
