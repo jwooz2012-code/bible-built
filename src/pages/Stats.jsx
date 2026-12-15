@@ -28,7 +28,7 @@ import { CHALLENGES, isBookComplete, hasUnlockedChallenge } from '@/data/challen
 import { groupByDateKey, computeVelocity, computeBookProgress, computeSectionCoverage, computeRecords } from '@/components/trackers/deriveStats';
 import { BOOK_TO_SECTION, computeSectionTotals } from '@/components/bible/bibleSections';
 import RecapEntryCard from '@/components/recap/RecapEntryCard';
-import { recapYearFor } from '@/components/recap/recapData';
+import { recapYearFor, showRecapEntry } from '@/components/recap/recapData';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
 
 export default function Stats() {
@@ -171,7 +171,7 @@ export default function Stats() {
           ))}
         </nav>
 
-        {recapYearFor() && <RecapEntryCard year={recapYearFor()} returnTo="/stats" />}
+        {recapYearFor() && showRecapEntry() && <RecapEntryCard year={recapYearFor()} returnTo="/stats" />}
 
 
 

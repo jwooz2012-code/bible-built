@@ -5,7 +5,9 @@ import { BOOK_TO_SECTION } from '@/components/bible/bibleSections';
 import { getVerseCount } from '@/utils/verseCount';
 
 // "Year in the Word" runs from December 15 through January 31; in January it
-// looks back at the year that just ended. The Home card shows Dec 15 – Jan 15.
+// looks back at the year that just ended. Its entry card shows on Home for the
+// first few days (Dec 15–18), and on Profile and Stats from Dec 15 through Jan 7.
+// After that the recap page still opens from a saved or shared link.
 
 export function recapYearFor(date = new Date()) {
   const month = date.getMonth();
@@ -14,9 +16,17 @@ export function recapYearFor(date = new Date()) {
   return null;
 }
 
+const HOME_LAST_DAY = 18; // December
+const ENTRY_LAST_DAY = 7; // January
+
 export function showRecapOnHome(date = new Date()) {
+  return date.getMonth() === 11 && date.getDate() >= 15 && date.getDate() <= HOME_LAST_DAY;
+}
+
+// Profile and Stats: Dec 15 through Jan 7.
+export function showRecapEntry(date = new Date()) {
   const month = date.getMonth();
-  return (month === 11 && date.getDate() >= 15) || (month === 0 && date.getDate() <= 15);
+  return (month === 11 && date.getDate() >= 15) || (month === 0 && date.getDate() <= ENTRY_LAST_DAY);
 }
 
 export const recapAnnouncementId = (year) => `year-recap-${year}`;
@@ -25,6 +35,14 @@ const WEEKDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', '
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 // A relaxed reading pace: about 9 seconds a KJV verse, so an average chapter (~26 verses) is ~4 minutes.
 const SECONDS_PER_VERSE = 9;
+// The KJV has about 783,000 words in 31,102 verses: roughly 25 words a verse.
+const WORDS_PER_VERSE = 783137 / 31102;
+
+// A friendly round number: 2,820 → 2,800; 314,436 → 314,000.
+function roundWords(n) {
+  const step = n >= 10000 ? 1000 : n >= 1000 ? 100 : 10;
+  return Math.max(step, Math.round(n / step) * step);
+}
 
 // "That's like reading …": the biggest of these a reader's year reaches.
 const COMPARISONS = [
@@ -229,6 +247,38 @@ export function computeRecap({ logs = [], marks = [], attempts = [], user = null
   }
   const rereadChapters = [...readsPerChapter.values()].filter((n) => n > 1).length;
 
+  // The chapter they came back to most (only once something was read at least twice).
+  let mostRead = null;
+  for (const l of yearLogs) {
+    const id = l.chapterId || `${l.bookIndex}-${l.chapter}`;
+    const times = readsPerChapter.get(id);
+    if (times >= 2 && BIBLE_BOOKS[l.bookIndex] && (!mostRead || times > mostRead.times)) {
+      const name = BIBLE_BOOKS[l.bookIndex].name;
+      mostRead = { label: `${name === 'Psalms' ? 'Psalm' : name} ${l.chapter}`, times };
+    }
+  }
+
+  // The day with the most chapters (worth a mention from 3 up).
+  const perDay = new Map();
+  for (const l of yearLogs) perDay.set(l.dateKey, (perDay.get(l.dateKey) || 0) + 1);
+  let biggestDay = null;
+  for (const [dateKey, count] of perDay) {
+    if (count >= 3 && (!biggestDay || count > biggestDay.reads || (count === biggestDay.reads && dateKey < biggestDay.dateKey))) {
+      biggestDay = { dateKey, reads: count };
+    }
+  }
+
+  // Compared with the year before: only celebrated when it went up.
+  const lastYearReads = logs.filter((l) => inYear(l.dateKey, year - 1)).length;
+  const readBefore = logs.some((l) => l.dateKey && l.dateKey < `${year}-01-01`);
+  const growthPercent = lastYearReads > 0 && reads > lastYearReads
+    ? Math.round(((reads - lastYearReads) / lastYearReads) * 100)
+    : null;
+
+  // Old vs New Testament, by every chapter read.
+  const otReads = yearLogs.filter((l) => (BIBLE_BOOKS[l.bookIndex]?.testament ?? l.testament) === 'OT').length;
+  const otPercent = reads > 0 ? Math.round((otReads / reads) * 100) : 0;
+
   // Verses read, rereads included, from each chapter's real length; reading time follows from it.
   let verses = 0;
   for (const l of yearLogs) verses += getVerseCount(BIBLE_BOOKS[l.bookIndex]?.name ?? l.book, Number(l.chapter));
@@ -303,6 +353,15 @@ export function computeRecap({ logs = [], marks = [], attempts = [], user = null
     reads, // every chapter read, rereads included: the headline count
     rereadChapters,
     verses,
+    words: verses > 0 ? roundWords(verses * WORDS_PER_VERSE) : 0,
+    mostRead,
+    biggestDay,
+    // Under 10 chapters last year, a big percentage or multiple would look silly: "way up" instead.
+    growth: growthPercent !== null && growthPercent >= 5
+      ? { percent: growthPercent, lastYear: year - 1, small: lastYearReads < 10 }
+      : null,
+    firstYear: !readBefore,
+    testamentSplit: reads > 0 ? { ot: otPercent, nt: 100 - otPercent } : null,
     minutes,
     minutesPerDay,
     comparison: comparisonFor(reads),

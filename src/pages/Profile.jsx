@@ -16,6 +16,8 @@ import AvatarPicker from '@/components/profile/AvatarPicker';
 import SantaHat from '@/components/holiday/SantaHat';
 import { useHolidayDecor } from '@/components/holiday/holidaySeason';
 import { Link } from 'react-router-dom';
+import RecapEntryCard from '@/components/recap/RecapEntryCard';
+import { recapYearFor, showRecapEntry } from '@/components/recap/recapData';
 import {
   ChevronRight, Share2, UserPlus, Settings,
   Flame, BookOpen, CalendarDays, CalendarRange, Calendar, X, Users, Zap, Highlighter,
@@ -267,6 +269,13 @@ export default function Profile() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25, delay: 0.08 }}
           >
+            {/* ── Year in the Word: Dec 15 through Jan 7 ── */}
+            {recapYearFor() && showRecapEntry() && (
+              <div className="mt-6 -mb-1">
+                <RecapEntryCard year={recapYearFor()} returnTo="/profile" />
+              </div>
+            )}
+
             {/* ── Progress Summaries ── */}
             <SectionHeader title="Progress" />
             <div className="space-y-2">
