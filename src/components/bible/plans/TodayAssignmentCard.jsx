@@ -9,6 +9,8 @@ import { usePlanDays } from '@/components/bible/hooks/usePlanDays';
 import { useMarkTodayComplete } from '@/components/bible/hooks/useMarkTodayComplete';
 import { formatDateKey } from '@/components/bible/utils/dateUtils';
 import { BIBLE_BOOKS, generateChapterId } from '@/components/bible/bibleData';
+import FamilyFoundationsCard from '@/components/bible/plans/FamilyFoundationsCard';
+import { isFamilyFoundationsPlan } from '@/components/bible/plans/familyFoundations2027';
 
 function formatChapterList(chapters) {
   const sorted = [...chapters].sort((a, b) => a - b);
@@ -28,7 +30,14 @@ function formatChapterList(chapters) {
   return parts.join(', ');
 }
 
-export default function TodayAssignmentCard({
+// The Family Foundations 2027 plan follows the calendar, so it has its own card;
+// every other plan uses the progress-based card below, unchanged.
+export default function TodayAssignmentCard(props) {
+  if (isFamilyFoundationsPlan(props.plan)) return <FamilyFoundationsCard {...props} />;
+  return <ProgressPlanCard {...props} />;
+}
+
+function ProgressPlanCard({
   plan,
   allTimeLogs,
   todayKey,

@@ -16,6 +16,7 @@ import { BIBLE_BOOKS } from '@/components/bible/bibleData';
 import { CURATED_PLANS } from '@/components/bible/plans/curatedPlans';
 import { flattenCharacterSections } from '@/components/bible/plans/characterLibrary';
 import { PLAN_PRESETS } from '@/components/bible/plans/planPresets';
+import { FF_THEME_KEY, FF_PLAN_NAME, FF_START, FF_END, familyFoundationsPlanDays } from '@/components/bible/plans/familyFoundations2027';
 import BooksTab from '@/components/customPlan/BooksTab';
 import ThemesTab from '@/components/customPlan/ThemesTab';
 import PeopleTab from '@/components/customPlan/PeopleTab';
@@ -524,6 +525,29 @@ export default function CustomPlanBuilder() {
             setIsSaving(true);
             try {
               if (!user?.id) { toast.error('Please log in again'); return; }
+
+              // Family Foundations 2027 runs on fixed calendar dates: one reading day per
+              // Monday–Saturday of 2027, whatever day someone joins.
+              if (themeKey === FF_THEME_KEY) {
+                const plan = await base44.entities.ReadingPlan.create({
+                  userId: user.id,
+                  name: FF_PLAN_NAME,
+                  scope: 'CUSTOM',
+                  startDate: FF_START,
+                  endDate: FF_END,
+                  chaptersPerDay: 1,
+                });
+                await base44.entities.PlanDay.bulkCreate(familyFoundationsPlanDays().map((day) => ({
+                  planId: plan.id,
+                  userId: user.id,
+                  date: day.date,
+                  assignments: day.assignments,
+                })));
+                toast.success('You joined the 2027 plan!');
+                window.location.href = createPageUrl('Home');
+                return;
+              }
+
               const chapterList = CURATED_PLANS[themeKey] || [];
 
               // 12 Voices, Chronological OT/NT use 4 ch/day, others use 2

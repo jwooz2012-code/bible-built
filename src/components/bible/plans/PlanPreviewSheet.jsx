@@ -9,6 +9,7 @@ import { BIBLE_BOOKS, generateChapterId } from '@/components/bible/bibleData';
 import { useQuery } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { PLAN_PRESETS } from '@/components/bible/plans/planPresets';
+import { isFamilyFoundationsPlan, familyFoundationsDay, familyFoundationsProgress, weekdayOf, FF_START, FF_END } from '@/components/bible/plans/familyFoundations2027';
 
 export default function PlanPreviewSheet({
   open,
@@ -42,7 +43,10 @@ export default function PlanPreviewSheet({
   }, [todayKey]);
 
   // Fetch PlanDay data for CUSTOM plans
-  const isCustomPlan = plan?.scope === 'CUSTOM';
+  // Family Foundations 2027 follows the calendar and is worked out on the device,
+  // so it needs no plan-day download here.
+  const isFamilyFoundations = isFamilyFoundationsPlan(plan);
+  const isCustomPlan = plan?.scope === 'CUSTOM' && !isFamilyFoundations;
   const { data: planDays = [] } = useQuery({
     queryKey: ['planDays', plan?.id, dateKeys],
     queryFn: async () => {
@@ -57,6 +61,24 @@ export default function PlanPreviewSheet({
   // Generate assignments for each day
   const dayAssignments = useMemo(() => {
     if (!plan) return [];
+
+    if (isFamilyFoundations) {
+      const progress = familyFoundationsProgress(logs);
+      return dateKeys.map((dateKey) => {
+        const day = familyFoundationsDay(dateKey);
+        let ff;
+        if (day) {
+          const state = progress.get(dateKey);
+          const read = day.need === 2 ? `Read twice · ${Math.min(state?.got || 0, 2)} of 2` : `Read ${day.read} of 2`;
+          ff = { text: `${day.bookName} ${day.chapter}`, sub: read };
+          return { dateKey, assignments: [], ff, isComplete: !!state?.done };
+        }
+        if (dateKey < FF_START) ff = { text: 'Plan starts Friday, January 1', muted: true };
+        else if (dateKey > FF_END) ff = { text: 'Plan finished', muted: true };
+        else if (weekdayOf(dateKey) === 0) ff = { text: 'Day of rest 🌿', muted: true };
+        return { dateKey, assignments: [], ff, isComplete: false };
+      });
+    }
 
     return dateKeys.map((dateKey) => {
       let assignments = [];
@@ -120,7 +142,7 @@ export default function PlanPreviewSheet({
         isComplete: done === assignments.length && assignments.length > 0,
       };
     });
-  }, [plan, dateKeys, logs, isCustomPlan, planDays]);
+  }, [plan, dateKeys, logs, isCustomPlan, isFamilyFoundations, planDays]);
 
   const toggleDay = (dateKey) => {
     setExpandedDays(prev => {
@@ -216,7 +238,16 @@ export default function PlanPreviewSheet({
                                 </span>
                               )}
                             </div>
-                            {hasAssignments ? (
+                            {day.ff ? (
+                              <>
+                                <p className={`text-sm ${day.ff.muted ? 'text-muted-foreground italic' : 'text-foreground font-medium'}`}>
+                                  {day.ff.text}
+                                </p>
+                                {day.ff.sub && (
+                                  <p className="text-xs text-muted-foreground mt-1">{day.ff.sub}</p>
+                                )}
+                              </>
+                            ) : hasAssignments ? (
                               <>
                                 <p className="text-sm text-muted-foreground truncate">
                                   {day.summary}
@@ -276,7 +307,7 @@ export default function PlanPreviewSheet({
             )}
 
             {/* Edit Plan Button */}
-            {hasPlan && (
+            {hasPlan && !isFamilyFoundations && (
               <div className="mt-6 pb-2">
                 <Button
                   variant="outline"
