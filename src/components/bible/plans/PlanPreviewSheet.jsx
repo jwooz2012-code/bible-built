@@ -69,8 +69,7 @@ export default function PlanPreviewSheet({
         let ff;
         if (day) {
           const state = progress.get(dateKey);
-          const read = day.need === 2 ? `Read twice · ${Math.min(state?.got || 0, 2)} of 2` : `Read ${day.read} of 2`;
-          ff = { text: `${day.bookName} ${day.chapter}`, sub: read };
+          ff = { text: `${day.bookName} ${day.chapter}`, sub: day.need === 2 ? `Read twice · ${Math.min(state?.got || 0, 2)} of 2` : null };
           return { dateKey, assignments: [], ff, isComplete: !!state?.done };
         }
         if (dateKey < FF_START) ff = { text: 'Plan starts Friday, January 1', muted: true };

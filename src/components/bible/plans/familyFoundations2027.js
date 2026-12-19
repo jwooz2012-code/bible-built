@@ -62,8 +62,8 @@ const chapterFor = (bookName, chapter) => {
 
 let cachedDays = null;
 
-// Every reading day, in order: { date, chapter info, read (1 or 2), need }.
-// `need` is how many reads that day asks for (2 only on Dec 31).
+// Every reading day, in order: { date, chapter info, read (1st or 2nd day of the pair), need }.
+// `need` is how many checks that day asks for (2 only on Dec 31).
 export function familyFoundationsDays() {
   if (cachedDays) return cachedDays;
   const chapters = [];
@@ -100,41 +100,20 @@ export const familyFoundationsDay = (dateKey) =>
 export const familyFoundationsPlanDays = () =>
   familyFoundationsDays().map((d) => ({ date: d.date, assignments: [{ bookName: d.bookName, chapter: d.chapter }] }));
 
-// How many reads each plan day has, from the person's reading logs.
-// Reads on a day go to that day first. Any other reads of the chapter (catching up
-// later, or reading up to a week ahead) fill that chapter's earliest unfinished day.
-// Returns Map(date -> { got, need, done }).
+// Each plan day is checked off by reading that day's chapter on that day.
+// Returns Map(date -> { got, need, done }); `need` is 2 only on Dec 31.
 export function familyFoundationsProgress(logs = []) {
   const days = familyFoundationsDays();
-  const byChapter = new Map();
-  for (const d of days) {
-    if (!byChapter.has(d.chapterId)) byChapter.set(d.chapterId, []);
-    byChapter.get(d.chapterId).push(d);
-  }
-  const logsByChapter = new Map();
+  const dayByDate = new Map(days.map((d) => [d.date, d]));
+  const counts = new Map();
   for (const log of logs) {
-    if (!byChapter.has(log.chapterId) || !log.dateKey) continue;
-    if (!logsByChapter.has(log.chapterId)) logsByChapter.set(log.chapterId, []);
-    logsByChapter.get(log.chapterId).push(log.dateKey);
+    const day = dayByDate.get(log.dateKey);
+    if (day && log.chapterId === day.chapterId) counts.set(day.date, (counts.get(day.date) || 0) + 1);
   }
-
   const result = new Map();
-  for (const [chapterId, chDays] of byChapter) {
-    const dates = logsByChapter.get(chapterId) || [];
-    const earliest = stepKey(chDays[0].date, -7);
-    const got = chDays.map((d) => Math.min(d.need, dates.filter((k) => k === d.date).length));
-    const dayDates = new Set(chDays.map((d) => d.date));
-    let spare = dates.filter((k) => k >= earliest && !dayDates.has(k)).length;
-    chDays.forEach((d) => {
-      const extra = dates.filter((k) => k === d.date).length - d.need;
-      if (extra > 0) spare += extra;
-    });
-    chDays.forEach((d, i) => {
-      const fill = Math.min(spare, d.need - got[i]);
-      got[i] += fill;
-      spare -= fill;
-      result.set(d.date, { got: got[i], need: d.need, done: got[i] >= d.need });
-    });
+  for (const d of days) {
+    const got = Math.min(counts.get(d.date) || 0, d.need);
+    result.set(d.date, { got, need: d.need, done: got >= d.need });
   }
   return result;
 }

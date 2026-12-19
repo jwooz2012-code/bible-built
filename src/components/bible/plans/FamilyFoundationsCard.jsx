@@ -50,27 +50,19 @@ export default function FamilyFoundationsCard({ plan, allTimeLogs = [], todayKey
     const from = viewKey < FF_START ? FF_START : viewKey;
     return familyFoundationsDays().find((d) => d.date > viewKey && d.date >= from) || null;
   }, [viewKey]);
-  // A read saved today counts for today's own reading first. So while today's
-  // reading of the same chapter is still open, a catch-up tap on the day before
-  // would land on today; ask for today's reading first.
-  const todayDay = familyFoundationsDay(todayKey);
-  const todayFirst = !!day && !isToday && day.date < todayKey && !isComplete
-    && todayDay?.chapterId === day.chapterId && !progress.get(todayKey)?.done;
   const finished = useMemo(() => [...progress.values()].filter((p) => p.done).length, [progress]);
   const total = familyFoundationsDays().length;
 
   const handleMark = () => {
-    if (!day || isComplete || isPending || todayFirst) return;
+    // Each day is checked off on that day, so only today's reading has a button.
+    if (!day || !isToday || isComplete || isPending) return;
     triggerHaptic();
-    // The card decides when a read is still owed, so every tap saves one read (dated today).
+    // The card decides when a check is still owed (twice on Dec 31), so every tap saves one read.
     markTodayComplete({ userId, allTimeLogs: [], todayAssignments: [{ bookName: day.bookName, chapter: day.chapter }] });
   };
 
-  const readLabel = day
-    ? day.need === 2
-      ? `Read twice today · ${Math.min(state?.got || 0, 2)} of 2`
-      : `Read ${day.read} of 2`
-    : '';
+  // Only Dec 31 needs a note: Revelation 22 is read twice that day.
+  const readLabel = day?.need === 2 ? `Read twice today · ${Math.min(state?.got || 0, 2)} of 2` : '';
   const label = beforeStart
     ? 'Coming Up'
     : afterEnd
@@ -93,8 +85,6 @@ export default function FamilyFoundationsCard({ plan, allTimeLogs = [], todayKey
   if (isPending) buttonText = 'Saving…';
   else if (isComplete) buttonText = isToday ? 'Completed Today' : 'Completed';
   else if (day?.need === 2 && (state?.got || 0) === 1) buttonText = 'Mark 2nd Reading';
-  else if (todayFirst) buttonText = "Mark today's reading first";
-  else if (!isToday) buttonText = 'Mark Read';
 
   return (
     <motion.div
@@ -178,13 +168,22 @@ export default function FamilyFoundationsCard({ plan, allTimeLogs = [], todayKey
         <>
           <div className="flex items-baseline gap-2 flex-wrap mb-1">
             <span className="text-[22px] font-semibold text-foreground leading-snug tracking-tight">{day.bookName} {day.chapter}</span>
-            <span className="text-xs font-semibold px-2 py-0.5 rounded-full" style={{ color: accent, background: `color-mix(in srgb, ${accent} 12%, transparent)` }}>{readLabel}</span>
+            {readLabel && (
+              <span className="text-xs font-semibold px-2 py-0.5 rounded-full" style={{ color: accent, background: `color-mix(in srgb, ${accent} 12%, transparent)` }}>{readLabel}</span>
+            )}
           </div>
-          <p className="text-sm text-muted-foreground mb-4">{plan?.name}</p>
+          <p className={`text-sm text-muted-foreground ${isToday ? 'mb-4' : ''}`}>{plan?.name}</p>
+          {!isToday && (
+            <p className="text-sm font-semibold mt-3 flex items-center gap-1.5" style={{ color: isComplete ? GREEN : 'hsl(var(--muted-foreground))' }}>
+              {isComplete && <CheckCircle2 className="w-4 h-4" />}
+              {isComplete ? 'Completed' : viewKey < todayKey ? 'Missed' : 'Coming up'}
+            </p>
+          )}
+          {isToday && (
           <motion.div whileTap={!isComplete ? { scale: 0.97 } : {}}>
             <Button
               onClick={(e) => { e.stopPropagation(); handleMark(); }}
-              disabled={isComplete || isPending || todayFirst}
+              disabled={isComplete || isPending}
               className="w-full transition-all duration-200"
               style={isComplete
                 ? { background: GREEN, color: '#fff', opacity: 1, cursor: 'default' }
@@ -194,6 +193,7 @@ export default function FamilyFoundationsCard({ plan, allTimeLogs = [], todayKey
               {buttonText}
             </Button>
           </motion.div>
+          )}
         </>
       )}
     </motion.div>
