@@ -1,9 +1,10 @@
 import React from 'react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
-import { Shield, Lamp, Leaf, Compass, Crown, Heart, Cross, Swords, Flag, HandHeart } from 'lucide-react';
+import { Shield, Lamp, Leaf, Compass, Crown, Heart, Cross, Swords, Flag, HandHeart, Users } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { CURATED_PLANS } from '@/components/bible/plans/curatedPlans';
+import { FF_THEME_KEY, FF_PLAN_NAME, HEAR_STEPS, familyFoundationsDays } from '@/components/bible/plans/familyFoundations2027';
 
 const ICON_MAP = {
   cross: Cross,
@@ -16,6 +17,7 @@ const ICON_MAP = {
   swords: Swords,
   flag: Flag,
   handHeart: HandHeart,
+  users: Users,
 };
 
 const COLOR_MAP = {
@@ -31,6 +33,13 @@ const COLOR_MAP = {
 };
 
 const THEME_INFO = {
+  [FF_THEME_KEY]: {
+    name: FF_PLAN_NAME,
+    hook: '2027 · A Year to HEAR From God',
+    description: 'Read Acts 18 through Revelation 22 together in 2027. Each chapter is read twice, once each day (Monday & Tuesday, Wednesday & Thursday, Friday & Saturday), and Sundays are for rest. Everyone follows the same calendar, so your family can read the same chapter on the same day. Starts Friday, January 1.',
+    iconKey: 'users',
+    colorKey: 'green',
+  },
   WARRIORS_OF_GOD: {
     name: "Warriors of God",
     hook: "Courage that comes from faith.",
@@ -179,7 +188,10 @@ export default function ThemeDetailCard({ open, onClose, themeKey, onConfirm, on
   const Icon = ICON_MAP[theme.iconKey] || Shield;
   const colorClass = COLOR_MAP[theme.colorKey] || COLOR_MAP.blue;
   
-  const chapters = CURATED_PLANS[themeKey] || [];
+  const isFamilyFoundations = themeKey === FF_THEME_KEY;
+  const chapters = isFamilyFoundations
+    ? familyFoundationsDays().filter((d) => d.read === 1).map((d) => ({ bookName: d.bookName, chapter: d.chapter }))
+    : (CURATED_PLANS[themeKey] || []);
   const totalChapters = chapters.length;
   
   // Chronological journey plans and 12 Voices use 4 chapters/day, others default to 2
@@ -221,6 +233,14 @@ export default function ThemeDetailCard({ open, onClose, themeKey, onConfirm, on
           </div>
           
           {/* Stats */}
+          {isFamilyFoundations ? (
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="px-3 py-1.5 rounded-lg bg-muted/50 text-xs font-medium text-muted-foreground">{totalChapters} chapters</div>
+            <div className="px-3 py-1.5 rounded-lg bg-muted/50 text-xs font-medium text-muted-foreground">Each read twice</div>
+            <div className="px-3 py-1.5 rounded-lg bg-primary/10 text-xs font-semibold text-primary">1 chapter/day · Mon–Sat</div>
+            <div className="px-3 py-1.5 rounded-lg bg-primary/10 text-xs font-semibold text-primary">Jan 1 – Dec 31, 2027</div>
+          </div>
+          ) : (
           <div className="flex items-center gap-2 flex-wrap">
             <div className="px-3 py-1.5 rounded-lg bg-muted/50 text-xs font-medium text-muted-foreground">
               {totalChapters} chapters
@@ -235,6 +255,22 @@ export default function ThemeDetailCard({ open, onClose, themeKey, onConfirm, on
               Recommended: ~{recommendedDays} days
             </div>
           </div>
+          )}
+
+          {/* H.E.A.R. reading method */}
+          {isFamilyFoundations && (
+            <div className="mt-4">
+              <h3 className="text-sm font-semibold text-foreground mb-3">Read with H.E.A.R.</h3>
+              <div className="grid grid-cols-2 gap-2">
+                {HEAR_STEPS.map((s) => (
+                  <div key={s.letter} className="p-2.5 rounded-lg bg-muted/30">
+                    <div className="text-xs font-semibold text-foreground">{s.letter} · {s.word}</div>
+                    <div className="text-xs text-muted-foreground mt-0.5">{s.line}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           
           {/* Plan Structure (if sections provided) */}
           {theme.sections && (
@@ -275,8 +311,13 @@ export default function ThemeDetailCard({ open, onClose, themeKey, onConfirm, on
                 }} 
                 className="w-full"
               >
-                Start This Plan
+                {isFamilyFoundations ? 'Join the 2027 Plan' : 'Start This Plan'}
               </Button>
+              {isFamilyFoundations ? (
+                <Button variant="outline" onClick={onClose} className="w-full">
+                  Cancel
+                </Button>
+              ) : (
               <div className="flex gap-2">
                 <Button variant="outline" onClick={onClose} className="flex-1">
                   Cancel
@@ -294,6 +335,7 @@ export default function ThemeDetailCard({ open, onClose, themeKey, onConfirm, on
                   Customize
                 </Button>
               </div>
+              )}
             </div>
           </div>
         </div>

@@ -1,8 +1,9 @@
 import React from 'react';
-import { Shield, Lamp, Leaf, Compass, Crown, Heart, Cross, Check, Swords, Flag, HandHeart } from 'lucide-react';
+import { Shield, Lamp, Leaf, Compass, Crown, Heart, Cross, Check, Swords, Flag, HandHeart, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import ChronologicalJourneyCard from './ChronologicalJourneyCard';
 import { isNewTheme } from '@/components/bible/plans/newThemes';
+import { FF_THEME_KEY, FF_PLAN_NAME } from '@/components/bible/plans/familyFoundations2027';
 
 const ICON_MAP = {
   cross: Cross,
@@ -15,6 +16,7 @@ const ICON_MAP = {
   swords: Swords,
   flag: Flag,
   handHeart: HandHeart,
+  users: Users,
 };
 
 const COLOR_MAP = {
@@ -27,6 +29,15 @@ const COLOR_MAP = {
   orange: 'bg-orange-500/10 text-orange-600 dark:text-orange-400',
   cyan: 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400',
   rose: 'bg-rose-500/10 text-rose-600 dark:text-rose-400',
+};
+
+// Featured above the journeys: a calendar-dated plan for 2027.
+const FEATURED_THEME = {
+  id: FF_THEME_KEY,
+  name: FF_PLAN_NAME,
+  iconKey: 'users',
+  colorKey: 'green',
+  description: 'A Year to HEAR From God · Acts 18 to Revelation 22 · Starts Jan 1',
 };
 
 const THEME_OPTIONS = [
@@ -124,7 +135,7 @@ const THEME_OPTIONS = [
 ];
 
 export default function ThemesTab({ onThemeClick, selectedTheme }) {
-  const chronologicalThemes = THEME_OPTIONS.slice(0, 2);
+  const chronologicalThemes = [FEATURED_THEME, ...THEME_OPTIONS.slice(0, 2)];
   const standardThemes = THEME_OPTIONS.slice(2);
   
   return (
