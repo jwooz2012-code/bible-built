@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X, ChevronLeft, ChevronRight, Volume2, VolumeX, Play, Pause,
-  BookOpen, StickyNote
+  BookOpen, StickyNote, ChevronsDown, Minus, Plus
 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { fetchChapter, prefetchChapter } from '@/components/bible/utils/readerUtils';
@@ -17,6 +17,7 @@ import { useChapterMarks, useVerseMarkActions, colorById, formatVerseRef } from 
 import VerseActionBar from '@/components/bible/VerseActionBar';
 import { shareVerseImage } from '@/components/bible/shareVerseImage';
 import VerseNoteSheet from '@/components/bible/VerseNoteSheet';
+import { useAutoScroll, AUTO_SCROLL_SPEEDS } from '@/components/bible/hooks/useAutoScroll';
 
 // Verse text sizes (px): 22 by default, A+ goes up to 26. Remembered per device.
 const FONT_SIZES = ['text-[18px]', 'text-[20px]', 'text-[22px]', 'text-[24px]', 'text-[26px]'];
@@ -516,6 +517,17 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
     return Math.max(1, Math.round(words / 180));
   }, [verses]);
   const fontSize = FONT_SIZES[fontSizeIdx];
+
+  // Hands-free scrolling. Waits while verse actions or a note are open.
+  const autoScroll = useAutoScroll(scrollContainerRef, {
+    fontPx: FONT_SIZE_PX[fontSizeIdx],
+    blocked: isLoading || !!loadError || selectedVerses.length > 0 || !!noteEditor,
+  });
+  const { stop: stopAutoScroll, pause: pauseAutoScroll } = autoScroll;
+  // A new chapter never starts scrolling by itself.
+  useEffect(() => { stopAutoScroll(); }, [book.index, chapter, stopAutoScroll]);
+  // Audio follows along on its own, so auto-scroll steps aside while it plays.
+  useEffect(() => { if (isPlaying) pauseAutoScroll(); }, [isPlaying, pauseAutoScroll]);
   const changeFontSize = (step) => {
     const next = Math.min(Math.max(fontSizeIdx + step, 0), FONT_SIZES.length - 1);
     setFontSizeIdx(next);
@@ -582,12 +594,24 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
           </button>
         </div>
 
-        {/* Right: spacer to balance */}
-        <div className="w-10" />
+        {/* Right: auto-scroll */}
+        <div className="w-10 flex justify-end">
+          <button
+            onClick={() => (autoScroll.active ? autoScroll.stop() : autoScroll.start())}
+            disabled={isLoading || !!loadError}
+            className={`p-2 rounded-xl transition-colors disabled:opacity-30 ${autoScroll.active ? 'bg-primary/10 text-primary' : 'hover:bg-muted text-foreground'}`}
+            aria-label={autoScroll.active ? 'Turn off auto-scroll' : 'Auto-scroll'}
+            aria-pressed={autoScroll.active}
+            title="Auto-scroll"
+            data-autoscroll-toggle
+          >
+            <ChevronsDown className="w-5 h-5" />
+          </button>
+        </div>
       </div>
 
       {/* ── Content ── */}
-      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-5 pt-4 pb-2" style={{ overscrollBehavior: 'contain' }}>
+      <div ref={scrollContainerRef} className={`flex-1 overflow-y-auto px-5 pt-4 ${autoScroll.active ? 'pb-20' : 'pb-2'}`} style={{ overscrollBehavior: 'contain' }}>
         {isLoading && (
           <div className="flex items-center justify-center h-40">
             <div className="w-6 h-6 border-2 border-muted-foreground border-t-transparent rounded-full animate-spin" />
@@ -639,6 +663,58 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
             })}
           </div>
         )}
+      </div>
+
+      {/* ── Auto-scroll controls ── */}
+      <div className="relative h-0 shrink-0">
+        <AnimatePresence>
+          {autoScroll.active && selectedVerses.length === 0 && (
+            <motion.div
+              initial={{ y: 12, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 12, opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              className="absolute bottom-3 inset-x-0 mx-auto w-max flex items-center gap-1 rounded-full bg-card/95 backdrop-blur border border-border shadow-lg px-1.5 py-1.5"
+              data-autoscroll-pill
+            >
+              <button
+                onClick={autoScroll.togglePause}
+                className="w-9 h-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center"
+                aria-label={autoScroll.paused ? 'Resume auto-scroll' : 'Pause auto-scroll'}
+              >
+                {autoScroll.paused ? <Play className="w-4 h-4 ml-0.5" /> : <Pause className="w-4 h-4" />}
+              </button>
+              <button
+                onClick={() => autoScroll.changeSpeed(-1)}
+                disabled={autoScroll.speedIdx === 0}
+                className="w-9 h-9 rounded-full flex items-center justify-center text-foreground hover:bg-muted disabled:opacity-30"
+                aria-label="Slower"
+              >
+                <Minus className="w-4 h-4" />
+              </button>
+              <div className="flex items-end h-4 gap-1 px-1" aria-label={`Speed ${autoScroll.speedIdx + 1} of ${AUTO_SCROLL_SPEEDS.length}`} data-autoscroll-speed={autoScroll.speedIdx + 1}>
+                {AUTO_SCROLL_SPEEDS.map((_, i) => (
+                  <span key={i} className={`block w-1.5 rounded-full transition-all ${i <= autoScroll.speedIdx ? 'bg-primary' : 'bg-muted-foreground/25'}`} style={{ height: 6 + i * 2 }} />
+                ))}
+              </div>
+              <button
+                onClick={() => autoScroll.changeSpeed(1)}
+                disabled={autoScroll.speedIdx === AUTO_SCROLL_SPEEDS.length - 1}
+                className="w-9 h-9 rounded-full flex items-center justify-center text-foreground hover:bg-muted disabled:opacity-30"
+                aria-label="Faster"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+              <button
+                onClick={autoScroll.stop}
+                className="w-9 h-9 rounded-full flex items-center justify-center text-muted-foreground hover:bg-muted"
+                aria-label="Turn off auto-scroll"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* ── Audio bar ── */}
