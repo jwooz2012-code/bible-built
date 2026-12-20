@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  X, ChevronLeft, ChevronRight, Volume2, VolumeX, Play, Pause,
+  X, ChevronLeft, ChevronRight, Play, Pause,
   BookOpen, StickyNote, ChevronsDown, Minus, Plus
 } from 'lucide-react';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { fetchChapter, prefetchChapter } from '@/components/bible/utils/readerUtils';
 import { generateChapterId } from '@/components/bible/bibleData';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
@@ -93,8 +92,6 @@ function loadPageThemeIdx() {
   }
 }
 
-const SPEEDS = [0.75, 1, 1.25, 1.5];
-
 async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -142,20 +139,8 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
   const [pageThemeIdx, setPageThemeIdx] = useState(loadPageThemeIdx);
   const { showDecor } = useHolidayDecor();
 
-  // Audio state
-  const [audioVisible, setAudioVisible] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [currentVerse, setCurrentVerse] = useState(0);
-  const [speedIdx, setSpeedIdx] = useState(1); // default 1x
-  const utteranceRef = useRef(null);
   const verseRefs = useRef([]);
   const scrollContainerRef = useRef(null);
-
-  // Voice selection
-  const [availableVoices, setAvailableVoices] = useState([]);
-  const [selectedVoiceURI, setSelectedVoiceURI] = useState(
-    () => localStorage.getItem('bb_voice_uri') || ''
-  );
 
   // Mark-as-read
   const [isMarkingRead, setIsMarkingRead] = useState(false);
@@ -170,21 +155,6 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
   const noteKeyRef = useRef(null);
   const scrolledToInitialVerse = useRef(false);
 
-  // Populate voices
-  useEffect(() => {
-    const populate = () => {
-      const voices = window.speechSynthesis?.getVoices() || [];
-      const eng = voices.filter(v => v.lang.startsWith('en'));
-      setAvailableVoices(eng);
-      if (!selectedVoiceURI && eng.length > 0) {
-        setSelectedVoiceURI(eng[0].voiceURI);
-      }
-    };
-    populate();
-    window.speechSynthesis.onvoiceschanged = populate;
-    return () => { window.speechSynthesis.onvoiceschanged = null; };
-  }, []);
-
   // Load chapter
   useEffect(() => {
     let cancelled = false;
@@ -193,10 +163,9 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
     setVerses([]);
     setSelected([]);
     setNoteEditor(null);
-    stopAudio();
 
     fetchChapter(book.index, chapter)
-      .then(v => { if (!cancelled) { setVerses(v); setIsLoading(false); setCurrentVerse(0); } })
+      .then(v => { if (!cancelled) { setVerses(v); setIsLoading(false); } })
       .catch(err => { if (!cancelled) { setLoadError(err.message); setIsLoading(false); } });
 
     return () => { cancelled = true; };
@@ -218,103 +187,18 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
     if (el) el.scrollIntoView({ block: 'center' });
   }, [isLoading, initialVerse, chapter, initialChapter]);
 
-  // Auto-scroll to highlighted verse
-  useEffect(() => {
-    const el = verseRefs.current[currentVerse];
-    if (el && scrollContainerRef.current && isPlaying) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  }, [currentVerse, isPlaying]);
-
-  // Stop audio on unmount
-  useEffect(() => () => stopAudio(), []);
-
-  const stopAudio = useCallback(() => {
-    if (window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
-    setIsPlaying(false);
-    utteranceRef.current = null;
-  }, []);
-
-  const speakVerse = useCallback((idx, speed, versesList) => {
-    if (!versesList?.length || idx >= versesList.length) {
-      setIsPlaying(false);
-      setAudioVisible(false);
-      return;
-    }
-
-    const utterance = new SpeechSynthesisUtterance(versesList[idx].text);
-    utterance.rate = speed;
-    utterance.lang = 'en-US';
-
-    const voices = window.speechSynthesis.getVoices();
-    const chosen = voices.find(v => v.voiceURI === selectedVoiceURI)
-      || voices.find(v => v.lang.startsWith('en'));
-    if (chosen) utterance.voice = chosen;
-
-    utterance.onend = () => {
-      const nextIdx = idx + 1;
-      if (nextIdx < versesList.length) {
-        setCurrentVerse(nextIdx);
-        speakVerse(nextIdx, speed, versesList);
-      } else {
-        setIsPlaying(false);
-        setCurrentVerse(0);
-      }
-    };
-
-    utteranceRef.current = utterance;
-    window.speechSynthesis.speak(utterance);
-  }, []);
-
-  const handlePlayPause = useCallback(() => {
-    if (!('speechSynthesis' in window)) {
-      toast.error('Audio not supported on this device');
-      return;
-    }
-    if (isPlaying) {
-      window.speechSynthesis.cancel();
-      setIsPlaying(false);
-    } else {
-      setIsPlaying(true);
-      speakVerse(currentVerse, SPEEDS[speedIdx], verses);
-    }
-  }, [isPlaying, currentVerse, speedIdx, verses, speakVerse]);
-
-  const handleSpeedChange = useCallback(() => {
-    const nextIdx = (speedIdx + 1) % SPEEDS.length;
-    setSpeedIdx(nextIdx);
-    if (isPlaying) {
-      window.speechSynthesis.cancel();
-      setTimeout(() => speakVerse(currentVerse, SPEEDS[nextIdx], verses), 50);
-    }
-  }, [speedIdx, isPlaying, currentVerse, verses, speakVerse]);
-
-  const handleVoiceChange = useCallback((uri) => {
-    setSelectedVoiceURI(uri);
-    localStorage.setItem('bb_voice_uri', uri);
-    if (isPlaying) {
-      window.speechSynthesis.cancel();
-      setTimeout(() => speakVerse(currentVerse, SPEEDS[speedIdx], verses), 50);
-    }
-  }, [isPlaying, currentVerse, speedIdx, verses, speakVerse]);
-
   const handlePrevChapter = useCallback(() => {
-    if (chapter > 1) { stopAudio(); setChapter(c => c - 1); }
-  }, [chapter, stopAudio]);
+    if (chapter > 1) setChapter(c => c - 1);
+  }, [chapter]);
 
   const handleNextChapter = useCallback(() => {
-    if (chapter < book.chapters) { stopAudio(); setChapter(c => c + 1); }
-  }, [chapter, book.chapters, stopAudio]);
-
-
+    if (chapter < book.chapters) setChapter(c => c + 1);
+  }, [chapter, book.chapters]);
 
   const handleMarkRead = useCallback(async () => {
     if (isMarkingRead || isMarked) return;
     if (!demoMode && !userId) return;
     setIsMarkingRead(true);
-    stopAudio();
     try {
       const chapterId = generateChapterId(book.index, chapter);
       const useSharedSave = !demoMode && !!markChapterRead;
@@ -379,7 +263,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
       toast.error('Failed to mark chapter');
       setIsMarkingRead(false);
     }
-  }, [demoMode, userId, isMarkingRead, isMarked, book, chapter, stopAudio, onMarkRead, markChapterRead, onClose, showDecor]);
+  }, [demoMode, userId, isMarkingRead, isMarked, book, chapter, onMarkRead, markChapterRead, onClose, showDecor]);
 
   const verseList = useMemo(() => verses, [verses]);
 
@@ -555,16 +439,14 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
   });
   // Full-screen reading: once the controls fade, the bars slide away too. A tap on
   // the page (which pauses) brings everything back.
-  const immersive = autoScroll.running && !autoScroll.controlsShown && !isPlaying
+  const immersive = autoScroll.running && !autoScroll.controlsShown
     && selectedVerses.length === 0 && !noteEditor;
 
-  // Follow-along marker, only while auto-scroll is on (audio keeps its own highlight).
-  const followIdx = autoScroll.active && !isPlaying ? autoScroll.focusIdx : -1;
-  const { stop: stopAutoScroll, pause: pauseAutoScroll, endedCount } = autoScroll;
-  // Whichever was chosen last wins: starting auto-scroll stops audio (audio moves the page itself).
+  // Follow-along marker, only while auto-scroll is on.
+  const followIdx = autoScroll.active ? autoScroll.focusIdx : -1;
+  const { stop: stopAutoScroll, endedCount } = autoScroll;
   const toggleAutoScroll = () => {
     if (autoScroll.active) { autoScroll.stop(); return; }
-    if (isPlaying) stopAudio();
     triggerHaptic('light');
     autoScroll.start();
   };
@@ -578,8 +460,6 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
   }, [endedCount]);
   // A new chapter never starts scrolling by itself.
   useEffect(() => { stopAutoScroll(); }, [book.index, chapter, stopAutoScroll]);
-  // Audio follows along on its own, so auto-scroll steps aside while it plays.
-  useEffect(() => { if (isPlaying) pauseAutoScroll(); }, [isPlaying, pauseAutoScroll]);
   const changeFontSize = (step) => {
     const next = Math.min(Math.max(fontSizeIdx + step, 0), FONT_SIZES.length - 1);
     setFontSizeIdx(next);
@@ -658,20 +538,8 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
           </button>
         </div>
 
-        {/* Right: auto-scroll */}
-        <div className="w-10 flex justify-end">
-          <button
-            onClick={toggleAutoScroll}
-            disabled={!autoScroll.active && (isLoading || !!loadError || !autoScroll.canScroll)}
-            className={`p-2 rounded-xl transition-colors disabled:opacity-30 ${autoScroll.active ? 'bg-primary/10 text-primary' : 'hover:bg-muted text-foreground'}`}
-            aria-label={autoScroll.active ? 'Turn off auto-scroll' : 'Auto-scroll'}
-            aria-pressed={autoScroll.active}
-            title="Auto-scroll"
-            data-autoscroll-toggle
-          >
-            <ChevronsDown className="w-5 h-5" />
-          </button>
-        </div>
+        {/* Right: spacer to balance */}
+        <div className="w-10" />
       </div>
 
       {/* ── Content ── */}
@@ -713,9 +581,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
                   data-selected={isSelected || undefined}
                   data-follow={followIdx === idx || undefined}
                   className={`${fontSize} font-serif leading-[1.7] mb-3 rounded-md px-2 -mx-2 transition-[color,background-color,opacity] duration-300 ${
-                    isPlaying && idx === currentVerse
-                      ? 'text-foreground bg-primary/10'
-                      : followIdx === idx
+                    followIdx === idx
                         ? "text-foreground relative before:content-[''] before:absolute before:-left-1.5 before:top-2 before:bottom-2 before:w-[3px] before:rounded-full before:bg-primary"
                         : followIdx >= 0 ? 'text-foreground/90 opacity-[0.62]' : 'text-foreground/90'
                   } ${isSelected ? 'underline decoration-dotted decoration-2 underline-offset-[6px] decoration-primary' : ''} ${canMark ? 'cursor-pointer' : ''}`}
@@ -740,7 +606,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
         )}
       </div>
 
-      {/* ── Bottom: auto-scroll controls, audio, verse actions, Mark as Read ── */}
+      {/* ── Bottom: auto-scroll controls, verse actions, Mark as Read ── */}
       <div
         ref={bottomRef}
         className="absolute bottom-0 inset-x-0 z-20 flex flex-col transition-transform duration-300 ease-out"
@@ -815,56 +681,6 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
         </AnimatePresence>
       </div>
 
-      {/* ── Audio bar ── */}
-      <AnimatePresence>
-        {audioVisible && (
-          <motion.div
-            initial={{ y: 60, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 60, opacity: 0 }}
-            transition={{ type: 'spring', damping: 24, stiffness: 280 }}
-            className="border-t border-border bg-card px-5 py-3 shrink-0"
-          >
-            <div className="max-w-2xl mx-auto space-y-2">
-            {/* Voice selector */}
-            {availableVoices.length > 0 && (
-              <Select value={selectedVoiceURI} onValueChange={handleVoiceChange}>
-                <SelectTrigger className="w-full h-8 text-xs">
-                  <SelectValue placeholder="Select voice" />
-                </SelectTrigger>
-                <SelectContent>
-                  {availableVoices.map(v => (
-                    <SelectItem key={v.voiceURI} value={v.voiceURI} className="text-xs">
-                      {v.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-            {/* Controls row */}
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-muted-foreground w-20">
-                {verses.length > 0 ? `Verse ${currentVerse + 1} / ${verses.length}` : '—'}
-              </span>
-              <button
-                onClick={handlePlayPause}
-                disabled={isLoading || verses.length === 0}
-                className="w-11 h-11 rounded-full bg-primary text-primary-foreground flex items-center justify-center disabled:opacity-40 hover:bg-primary/90 transition-colors shadow-md"
-              >
-                {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
-              </button>
-              <button
-                onClick={handleSpeedChange}
-                className="px-3 py-1.5 rounded-lg bg-muted text-muted-foreground text-xs font-semibold hover:bg-muted/80 transition-colors w-20 text-center"
-              >
-                {SPEEDS[speedIdx]}x
-              </button>
-            </div>
-          </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       {/* ── Selected verses: highlight / note / copy ── */}
       {selectedVerses.length > 0 && (
         <VerseActionBar
@@ -937,14 +753,19 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
           </button>
           </motion.div>
 
-          {/* Audio toggle */}
+          {/* Auto-scroll */}
           <button
-            onClick={() => setAudioVisible(v => !v)}
-            className={`w-10 h-10 flex items-center justify-center rounded-xl transition-colors shrink-0 ${
-              audioVisible ? 'bg-primary/10 text-primary' : 'hover:bg-muted text-muted-foreground'
+            onClick={toggleAutoScroll}
+            disabled={!autoScroll.active && (isLoading || !!loadError || !autoScroll.canScroll)}
+            className={`w-10 h-10 flex items-center justify-center rounded-xl transition-colors shrink-0 disabled:opacity-30 ${
+              autoScroll.active ? 'bg-primary/10 text-primary' : 'hover:bg-muted text-foreground'
             }`}
+            aria-label={autoScroll.active ? 'Turn off auto-scroll' : 'Auto-scroll'}
+            aria-pressed={autoScroll.active}
+            title="Auto-scroll"
+            data-autoscroll-toggle
           >
-            {audioVisible ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            <ChevronsDown className="w-5 h-5" />
           </button>
         </div>
       </div>
