@@ -562,12 +562,13 @@ function BottomCards({ yearChapters, mostReadBook, isDark, tier }) {
 }
 
 // ─── Main export ──────────────────────────────────────────────────────────────
-export default function ProgressHero({ currentStreak, records, todayLogs = [], thisWeekChapters = 0, yearChapters = 0 }) {
+export default function ProgressHero({ currentStreak, records, todayLogs = [], thisWeekChapters = 0, yearChapters = 0, restedToday = false }) {
   injectStyles();
   const isDark = useIsDark();
   const { energyMode } = useTheme();
   const tier = getTier(currentStreak);
-  const readToday = todayLogs.length > 0;
+  // A checked rest day keeps the streak going, so the ring shows today as done.
+  const readToday = todayLogs.length > 0 || restedToday;
   const animStreak = useCountUp(currentStreak, 800, 200);
   const [tiersModalOpen, setTiersModalOpen] = useState(false);
 

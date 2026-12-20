@@ -7,6 +7,8 @@ import ReadTodayStrip from './ReadTodayStrip';
 import { buildFeed, readOnDay, latestBookByUser } from './buildFeed';
 import { useCheersFor, useSendCheer } from './useCheers';
 import { displayName } from './cheers';
+import { useAuth } from '@/lib/AuthContext';
+import { restDaysOf } from '@/components/streak/restDays';
 
 const PAGE = 15;
 
@@ -28,11 +30,14 @@ export default function CommunityFeed({ logs, usersById, people, meId, historyCa
   const sendCheer = useSendCheer();
 
   const todayKey = getDateKey();
+  const { user: me } = useAuth();
   const strip = useMemo(() => {
     const readers = readOnDay(logs, todayKey);
     const books = latestBookByUser(logs.filter((l) => l.dateKey === todayKey));
-    return people.filter(Boolean).map((user) => ({ user, readToday: readers.has(user.id), book: books.get(user.id) }));
-  }, [people, logs, todayKey]);
+    // Rested: checked today's Rest & Reflect day (your own shows straight away).
+    const rested = (user) => restDaysOf(user.id === meId && me ? me : user).includes(todayKey);
+    return people.filter(Boolean).map((user) => ({ user, readToday: readers.has(user.id), rested: rested(user), book: books.get(user.id) }));
+  }, [people, logs, todayKey, meId, me]);
 
   return (
     <div>

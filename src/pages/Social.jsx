@@ -15,6 +15,7 @@ import { triggerHaptic } from '@/components/utils/haptics';
 import { toast } from 'sonner';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
 import CommunityFeed from '@/components/community/CommunityFeed';
+import { restDaysOf } from '@/components/streak/restDays';
 import CheerButton from '@/components/community/CheerButton';
 import { useCheersFor } from '@/components/community/useCheers';
 import { readOnDay, latestBookByUser } from '@/components/community/buildFeed';
@@ -25,7 +26,7 @@ import FindFriends, { GroupSuggestions } from '@/components/social/FindFriends';
 import FindGroups from '@/components/social/FindGroups';
 
 // ── Friend Card with Dynamic Streak ────────────────────────────
-function FriendCard({ friend, index, readToday, book, streak, onRemove }) {
+function FriendCard({ friend, index, readToday, rested, book, streak, onRemove }) {
   const navigate = useNavigate();
   const name = friend.displayName || friend.full_name || 'Member';
 
@@ -54,7 +55,7 @@ function FriendCard({ friend, index, readToday, book, streak, onRemove }) {
             )}
           </div>
           <p className={`text-xs mt-0.5 truncate ${readToday ? 'text-green-600 dark:text-green-400 font-semibold' : 'text-muted-foreground'}`}>
-            {readToday ? `Read today${book ? ` · ${book}` : ''}` : 'Not yet today'}
+            {readToday ? `Read today${book ? ` · ${book}` : ''}` : rested ? 'Rest day 🌿' : 'Not yet today'}
           </p>
         </div>
       </button>
@@ -323,7 +324,7 @@ export default function Social() {
             {[...friends]
               .sort((a, b) => readToday.has(b.id) - readToday.has(a.id))
               .map((f, i) => (
-                <FriendCard key={f.id} friend={f} index={i} readToday={readToday.has(f.id)} book={todaysBooks.get(f.id)} streak={friendStreak(pageData, f.id, todayKey)} onRemove={setFriendToRemove} />
+                <FriendCard key={f.id} friend={f} index={i} readToday={readToday.has(f.id)} rested={restDaysOf(f).includes(todayKey)} book={todaysBooks.get(f.id)} streak={friendStreak(pageData, f.id, todayKey)} onRemove={setFriendToRemove} />
               ))}
           </div>
         )}

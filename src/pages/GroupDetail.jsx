@@ -13,6 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { friendsPageKey } from '@/components/social/useFriendsPage';
 import { groupByDateKey, computeStreakWithGrace } from '@/components/trackers/deriveStats';
+import { restDaysOf, streakDaysDesc } from '@/components/streak/restDays';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
 import CommunityFeed from '@/components/community/CommunityFeed';
 import CheerButton from '@/components/community/CheerButton';
@@ -299,7 +300,7 @@ export default function GroupDetail() {
     // Use the same streak calculation as Home/Profile
     const userLogs = allLogs.filter(l => l.userId === m.id);
     const dateCountMap = groupByDateKey(userLogs);
-    const sortedDates = Array.from(dateCountMap.keys()).sort().reverse();
+    const sortedDates = streakDaysDesc(Array.from(dateCountMap.keys()), restDaysOf(m));
     const { currentStreak: streak } = computeStreakWithGrace(sortedDates, today, graceAvailableByMonth);
     
     const xp = m.xpBalance ?? m.spendableXp ?? 0;

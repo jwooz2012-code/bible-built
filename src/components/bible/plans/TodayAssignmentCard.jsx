@@ -11,6 +11,8 @@ import { formatDateKey } from '@/components/bible/utils/dateUtils';
 import { BIBLE_BOOKS, generateChapterId } from '@/components/bible/bibleData';
 import FamilyFoundationsCard from '@/components/bible/plans/FamilyFoundationsCard';
 import { isFamilyFoundationsPlan } from '@/components/bible/plans/familyFoundations2027';
+import { isPlanRestDay } from '@/components/streak/restDays';
+import RestDayCheck from '@/components/streak/RestDayCheck';
 
 function formatChapterList(chapters) {
   const sorted = [...chapters].sort((a, b) => a - b);
@@ -94,6 +96,9 @@ function ProgressPlanCard({
     }
     return chunks;
   }, [hasPlan, isCustomPlan, rawCustomDays, plan]);
+
+  // A day the plan schedules no reading (e.g. "Skip Sundays"): offer Rest & Reflect.
+  const isRestToday = isCustomPlan && isPlanRestDay(plan, todayKey, rawCustomDays);
 
   // Index of the first plan day that is not fully read since plan start
   const firstIncompleteIdx = useMemo(() => {
@@ -278,6 +283,14 @@ function ProgressPlanCard({
           </motion.button>
         </div>
       </div>
+
+      {/* Planned rest day: check it off to keep the streak going */}
+      {isRestToday && !isViewingAhead && !isPlanComplete && (
+        <div className="mb-4 rounded-xl px-3.5 py-3" style={{ background: 'color-mix(in srgb, hsl(199 70% 45%) 8%, transparent)' }}>
+          <p className="text-sm font-semibold text-foreground">Today is a rest day in your plan 🌿</p>
+          <RestDayCheck todayKey={todayKey} className="mt-2.5" />
+        </div>
+      )}
 
       {/* Plan complete state */}
       {isPlanComplete && (

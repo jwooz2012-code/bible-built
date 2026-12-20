@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { groupByDateKey, computeStreakWithGrace } from '@/components/trackers/deriveStats';
+import { restDaysOf, streakDaysDesc } from '@/components/streak/restDays';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
 import { ArrowLeft, Flame, BookOpen, Zap, Gem, Star, Trophy, Lock, UserMinus } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
@@ -177,7 +178,7 @@ export default function UserDetail() {
     streakGraceMap[streakToday.substring(0, 7)] = 2;
   }
   const streakDateMap = groupByDateKey(readingLogs);
-  const streakSortedDates = Array.from(streakDateMap.keys()).sort().reverse();
+  const streakSortedDates = streakDaysDesc(Array.from(streakDateMap.keys()), restDaysOf(targetUser));
   const streak = readingLogs.length > 0
     ? computeStreakWithGrace(streakSortedDates, streakToday, streakGraceMap).currentStreak
     : 0;
