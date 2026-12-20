@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ChevronLeft } from 'lucide-react';
 import { toast } from 'sonner';
-import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
 import { createPageUrl } from '@/utils';
 import { getDateKey, addDaysKey, formatDateLong } from '@/components/bible/utils/dateUtils';
@@ -16,12 +15,37 @@ import { BIBLE_BOOKS } from '@/components/bible/bibleData';
 import { CURATED_PLANS } from '@/components/bible/plans/curatedPlans';
 import { flattenCharacterSections } from '@/components/bible/plans/characterLibrary';
 import { PLAN_PRESETS } from '@/components/bible/plans/planPresets';
-import { FF_THEME_KEY, FF_PLAN_NAME, FF_START, FF_END, familyFoundationsPlanDays } from '@/components/bible/plans/familyFoundations2027';
+import { FF_THEME_KEY, FF_PLAN_NAME, isFamilyFoundationsPlan } from '@/components/bible/plans/familyFoundations2027';
+import { savePlan } from '@/components/bible/plans/savePlan';
+import { startFamilyFoundationsPlan } from '@/components/bible/plans/startFamilyFoundationsPlan';
+import { useReadingPlan } from '@/components/bible/hooks/useReadingPlan';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import BooksTab from '@/components/customPlan/BooksTab';
 import ThemesTab from '@/components/customPlan/ThemesTab';
 import PeopleTab from '@/components/customPlan/PeopleTab';
 import CharacterDetailCard from '@/components/customPlan/CharacterDetailCard';
 import ThemeDetailCard from '@/components/customPlan/ThemeDetailCard';
+
+// Display names for themed plans (also the saved plan name).
+const THEME_NAMES = {
+  LEADERSHIP_INTENSIVE: 'Leadership Intensive',
+  WISDOM_PLUNGE: 'Wisdom Plunge',
+  INTENTIONAL_MOTHERHOOD: 'The Intentional Mom',
+  GODLY_MAN: 'The Godly Man',
+  LIVE_WITH_PURPOSE: 'Live With Purpose',
+  KNOW_KING_DAVID: 'Know King David',
+  HEART_OF_GOD: 'Heart of God',
+  WHO_IS_JESUS: 'Who Is Jesus',
+  CHRONOLOGICAL_OT_JOURNEY: 'Chronological Old Testament Journey',
+  CHRONOLOGICAL_NT_JOURNEY: 'Chronological New Testament Journey',
+  TWELVE_VOICES_ONE_HOLY_GOD: '12 Voices · 1 Holy God',
+  WARRIORS_OF_GOD: 'Warriors of God',
+  BATTLE_IS_THE_LORDS: "The Battle Is the LORD's",
+  FAMOUS_PRAYERS: 'Famous Prayers',
+};
 
 export default function CustomPlanBuilder() {
   const navigate = useNavigate();
@@ -35,6 +59,20 @@ export default function CustomPlanBuilder() {
 
   // Check if editing an existing custom plan
   const existingPlan = location.state?.existingPlan || null;
+
+  // The reader's active plan. Starting a new plan switches it over rather than
+  // adding a second one, after a quick confirmation.
+  const { data: activePlan } = useReadingPlan(user?.id);
+  const currentPlan = existingPlan || activePlan || null;
+  const replacingPlan = !existingPlan && activePlan?.id ? activePlan : null;
+  const currentPlanName = replacingPlan
+    ? (replacingPlan.name || PLAN_PRESETS.find((p) => p.scope === replacingPlan.scope)?.name || 'your current plan')
+    : '';
+  const [switchPrompt, setSwitchPrompt] = useState(null); // { newName, run }
+  const confirmThenStart = (newName, run) => {
+    if (replacingPlan) setSwitchPrompt({ newName, run });
+    else run();
+  };
 
   // Map plan name back to theme key for pre-selection
   const NAME_TO_THEME = {
@@ -271,39 +309,19 @@ export default function CustomPlanBuilder() {
     try {
       if (!user?.id) { toast.error('Please log in again'); return; }
 
-      let plan;
-      if (existingPlan?.id) {
-        // Update existing plan
-        plan = await base44.entities.ReadingPlan.update(existingPlan.id, {
-          name: planName,
-          startDate: effectiveStartDate,
-          endDate: generatedPlan.summary.projectedFinish,
-          chaptersPerDay: generatedPlan.summary.autoPace,
-        });
-        plan = { ...existingPlan, id: existingPlan.id };
-        // Delete old plan days and recreate
-        const oldDays = await base44.entities.PlanDay.filter({ planId: existingPlan.id });
-        await Promise.all(oldDays.map(d => base44.entities.PlanDay.delete(d.id)));
-      } else {
-        // Create the reading plan
-        plan = await base44.entities.ReadingPlan.create({
-          userId: user.id,
-          name: planName,
-          scope: 'CUSTOM',
-          startDate: effectiveStartDate,
-          endDate: generatedPlan.summary.projectedFinish,
-          chaptersPerDay: generatedPlan.summary.autoPace,
-        });
-      }
-
-      const planDayRecords = generatedPlan.planDays.map(day => ({
-        planId: plan.id,
+      // Editing keeps the plan's scope; a new plan (or a switch) is CUSTOM.
+      await savePlan({
         userId: user.id,
-        date: day.date,
-        assignments: day.assignments,
-      }));
-
-      await base44.entities.PlanDay.bulkCreate(planDayRecords);
+        currentPlan,
+        planData: {
+          name: planName,
+          ...(existingPlan?.id ? {} : { scope: 'CUSTOM' }),
+          startDate: effectiveStartDate,
+          endDate: generatedPlan.summary.projectedFinish,
+          chaptersPerDay: generatedPlan.summary.autoPace,
+        },
+        planDays: generatedPlan.planDays,
+      });
 
       toast.success(existingPlan?.id ? 'Plan updated!' : 'Custom plan created!');
       
@@ -381,6 +399,11 @@ export default function CustomPlanBuilder() {
               </div>
             </div>
 
+            {replacingPlan && (
+              <p className="text-sm text-muted-foreground rounded-lg border border-border px-3 py-2.5" data-switch-note>
+                This replaces <span className="font-semibold text-foreground">{currentPlanName}</span>. Your reading history, streak and badges stay.
+              </p>
+            )}
             <Button onClick={handleConfirm} disabled={isSaving} className="w-full">
               {isSaving ? (existingPlan?.id ? 'Updating...' : 'Creating Plan...') : (existingPlan?.id ? 'Update Plan' : 'Create Plan')}
             </Button>
@@ -451,7 +474,7 @@ export default function CustomPlanBuilder() {
             const recommendedDays = Math.ceil(chapterList.length / 2);
             setFinishInDays(recommendedDays);
           }}
-          onStartPlan={async (characterKey) => {
+          onStartPlan={(characterKey) => confirmThenStart(characterKey, async () => {
             setIsSaving(true);
             try {
               if (!user?.id) { toast.error('Please log in again'); return; }
@@ -469,23 +492,18 @@ export default function CustomPlanBuilder() {
                 maxPerDay: null,
               });
 
-              const plan = await base44.entities.ReadingPlan.create({
+              await savePlan({
                 userId: user.id,
-                name: characterKey,
-                scope: 'CUSTOM',
-                startDate: effectiveStartDate,
-                endDate: result.summary.projectedFinish,
-                chaptersPerDay: result.summary.autoPace,
+                currentPlan: replacingPlan,
+                planData: {
+                  name: characterKey,
+                  scope: 'CUSTOM',
+                  startDate: effectiveStartDate,
+                  endDate: result.summary.projectedFinish,
+                  chaptersPerDay: result.summary.autoPace,
+                },
+                planDays: result.planDays,
               });
-
-              const planDayRecords = result.planDays.map(day => ({
-                planId: plan.id,
-                userId: user.id,
-                date: day.date,
-                assignments: day.assignments,
-              }));
-
-              await base44.entities.PlanDay.bulkCreate(planDayRecords);
 
               toast.success('Plan started!');
               window.location.href = createPageUrl('Home');
@@ -495,7 +513,7 @@ export default function CustomPlanBuilder() {
             } finally {
               setIsSaving(false);
             }
-          }}
+          })}
         />
 
         {/* Theme Detail Card */}
@@ -521,7 +539,15 @@ export default function CustomPlanBuilder() {
             const recommendedDays = Math.ceil(chapterList.length / chaptersPerDay);
             setFinishInDays(recommendedDays);
           }}
-          onStartPlan={async (themeKey) => {
+          onStartPlan={(themeKey) => {
+            // Already in the 2027 plan: nothing to change.
+            if (themeKey === FF_THEME_KEY && isFamilyFoundationsPlan(activePlan)) {
+              toast.success("You're already in the 2027 plan!");
+              navigate(createPageUrl('Home'));
+              return;
+            }
+            const newName = themeKey === FF_THEME_KEY ? FF_PLAN_NAME : (THEME_NAMES[themeKey] || themeKey);
+            confirmThenStart(newName, async () => {
             setIsSaving(true);
             try {
               if (!user?.id) { toast.error('Please log in again'); return; }
@@ -529,20 +555,7 @@ export default function CustomPlanBuilder() {
               // Family Foundations 2027 runs on fixed calendar dates: one reading day per
               // Monday–Saturday of 2027, whatever day someone joins.
               if (themeKey === FF_THEME_KEY) {
-                const plan = await base44.entities.ReadingPlan.create({
-                  userId: user.id,
-                  name: FF_PLAN_NAME,
-                  scope: 'CUSTOM',
-                  startDate: FF_START,
-                  endDate: FF_END,
-                  chaptersPerDay: 1,
-                });
-                await base44.entities.PlanDay.bulkCreate(familyFoundationsPlanDays().map((day) => ({
-                  planId: plan.id,
-                  userId: user.id,
-                  date: day.date,
-                  assignments: day.assignments,
-                })));
+                await startFamilyFoundationsPlan({ userId: user.id, currentPlan: replacingPlan });
                 toast.success('You joined the 2027 plan!');
                 window.location.href = createPageUrl('Home');
                 return;
@@ -564,40 +577,18 @@ export default function CustomPlanBuilder() {
                 maxPerDay: null,
               });
 
-              const themeName = {
-                LEADERSHIP_INTENSIVE: 'Leadership Intensive',
-                WISDOM_PLUNGE: 'Wisdom Plunge',
-                INTENTIONAL_MOTHERHOOD: 'The Intentional Mom',
-                GODLY_MAN: 'The Godly Man',
-                LIVE_WITH_PURPOSE: 'Live With Purpose',
-                KNOW_KING_DAVID: 'Know King David',
-                HEART_OF_GOD: 'Heart of God',
-                WHO_IS_JESUS: 'Who Is Jesus',
-                CHRONOLOGICAL_OT_JOURNEY: 'Chronological Old Testament Journey',
-                CHRONOLOGICAL_NT_JOURNEY: 'Chronological New Testament Journey',
-                TWELVE_VOICES_ONE_HOLY_GOD: '12 Voices · 1 Holy God',
-                WARRIORS_OF_GOD: 'Warriors of God',
-                BATTLE_IS_THE_LORDS: "The Battle Is the LORD's",
-                FAMOUS_PRAYERS: 'Famous Prayers',
-              }[themeKey] || themeKey;
-
-              const plan = await base44.entities.ReadingPlan.create({
+              await savePlan({
                 userId: user.id,
-                name: themeName,
-                scope: 'CUSTOM',
-                startDate: effectiveStartDate,
-                endDate: result.summary.projectedFinish,
-                chaptersPerDay: result.summary.autoPace,
+                currentPlan: replacingPlan,
+                planData: {
+                  name: newName,
+                  scope: 'CUSTOM',
+                  startDate: effectiveStartDate,
+                  endDate: result.summary.projectedFinish,
+                  chaptersPerDay: result.summary.autoPace,
+                },
+                planDays: result.planDays,
               });
-
-              const planDayRecords = result.planDays.map(day => ({
-                planId: plan.id,
-                userId: user.id,
-                date: day.date,
-                assignments: day.assignments,
-              }));
-
-              await base44.entities.PlanDay.bulkCreate(planDayRecords);
 
               toast.success('Plan started!');
               window.location.href = createPageUrl('Home');
@@ -607,8 +598,27 @@ export default function CustomPlanBuilder() {
               } finally {
               setIsSaving(false);
               }
-              }}
-              />
+            });
+          }}
+        />
+
+        {/* Switching plans: one active plan at a time */}
+        <AlertDialog open={!!switchPrompt} onOpenChange={(open) => { if (!open) setSwitchPrompt(null); }}>
+          <AlertDialogContent className="max-w-sm rounded-2xl" data-switch-dialog>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Switch to {switchPrompt?.newName}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Your current plan, <span className="font-semibold text-foreground">{currentPlanName}</span>, will end. Your reading history, streak and badges stay.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Keep Current Plan</AlertDialogCancel>
+              <AlertDialogAction onClick={() => { const run = switchPrompt?.run; setSwitchPrompt(null); run?.(); }}>
+                Switch Plans
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
               {/* Timeframe */}
         <div className="mt-6 space-y-4">

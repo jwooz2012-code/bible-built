@@ -15,20 +15,31 @@ const DEFAULT_SPEED_IDX = 1;
 const RESUME_AFTER_MS = 1500;
 const BASE_FONT_PX = 22;
 
+const TIP_KEY = 'bb_autoscroll_tip_seen';
+const TIP_MS = 4000;
+
 function loadSpeedIdx() {
   try {
-    const n = Number(localStorage.getItem(SPEED_KEY));
-    return Number.isInteger(n) && n >= 0 && n < AUTO_SCROLL_SPEEDS.length && localStorage.getItem(SPEED_KEY) !== null ? n : DEFAULT_SPEED_IDX;
+    const saved = localStorage.getItem(SPEED_KEY);
+    const n = saved === null ? NaN : Number(saved);
+    return Number.isInteger(n) && n >= 0 && n < AUTO_SCROLL_SPEEDS.length ? n : DEFAULT_SPEED_IDX;
   } catch {
     return DEFAULT_SPEED_IDX;
   }
 }
 
-export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = false } = {}) {
+const isAtEnd = (el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+
+// contentKey: changes whenever the page content changes (chapter, text size), so
+// the hook can re-check whether there's anything to scroll.
+export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = false, contentKey = '' } = {}) {
   const [active, setActive] = useState(false);   // auto-scroll is switched on
   const [paused, setPaused] = useState(false);   // they tapped pause
   const [speedIdx, setSpeedIdx] = useState(loadSpeedIdx);
   const [holding, setHolding] = useState(false); // finger on the page, or just let go
+  const [canScroll, setCanScroll] = useState(false); // false when the chapter fits on screen
+  const [endedCount, setEndedCount] = useState(0); // bumps each time it reaches the chapter's end
+  const [showTip, setShowTip] = useState(false);   // first-use "touch to pause" tip
 
   const running = active && !paused && !blocked && !holding;
 
@@ -52,8 +63,9 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
           el.scrollTop += whole;
           carry -= whole;
         }
-        if (el.scrollTop + el.clientHeight >= el.scrollHeight - 2) {
+        if (isAtEnd(el)) {
           setActive(false); // reached the end of the chapter
+          setEndedCount((n) => n + 1);
           return;
         }
       }
@@ -111,17 +123,44 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
     };
   }, [running]);
 
+  // Is there anything to scroll? Re-checked when the content or the screen size changes.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return undefined;
+    const measure = () => setCanScroll(el.scrollHeight - el.clientHeight > 4);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, [containerRef, contentKey]);
+
+  // The first-use tip shows once per device, for a few seconds.
+  useEffect(() => {
+    if (!showTip) return undefined;
+    const t = setTimeout(() => setShowTip(false), TIP_MS);
+    return () => clearTimeout(t);
+  }, [showTip]);
+
   const start = useCallback(() => {
     const el = containerRef.current;
     // Already at the bottom? Start again from the top.
-    if (el && el.scrollTop + el.clientHeight >= el.scrollHeight - 2) el.scrollTop = 0;
+    if (el && isAtEnd(el)) el.scrollTop = 0;
     setPaused(false);
     setActive(true);
+    try {
+      if (!localStorage.getItem(TIP_KEY)) {
+        localStorage.setItem(TIP_KEY, '1');
+        setShowTip(true);
+      }
+    } catch { /* private mode: skip the tip */ }
   }, [containerRef]);
 
   const stop = useCallback(() => {
     setActive(false);
     setPaused(false);
+    setShowTip(false);
   }, []);
 
   const pause = useCallback(() => setPaused(true), []);
@@ -135,5 +174,5 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
     });
   }, []);
 
-  return { active, paused, running, speedIdx, start, stop, pause, togglePause, changeSpeed };
+  return { active, paused, running, speedIdx, canScroll, endedCount, showTip, start, stop, pause, togglePause, changeSpeed };
 }

@@ -83,7 +83,7 @@ export default function OnboardingFlow() {
     if (selectedPlan?.kind === 'family_foundations') {
       if (user?.id && !isFamilyFoundationsPlan(existingPlan)) {
         try {
-          await startFamilyFoundationsPlan({ userId: user.id, existingPlan });
+          await startFamilyFoundationsPlan({ userId: user.id, currentPlan: existingPlan });
           localStorage.setItem('bb_plan_prompt_seen', 'true');
           queryClient.invalidateQueries({ queryKey: ['readingPlan', user.id] });
           queryClient.invalidateQueries({ queryKey: ['planDays'] });

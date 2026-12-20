@@ -522,8 +522,24 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
   const autoScroll = useAutoScroll(scrollContainerRef, {
     fontPx: FONT_SIZE_PX[fontSizeIdx],
     blocked: isLoading || !!loadError || selectedVerses.length > 0 || !!noteEditor,
+    contentKey: `${book.index}:${chapter}:${verses.length}:${fontSizeIdx}`,
   });
-  const { stop: stopAutoScroll, pause: pauseAutoScroll } = autoScroll;
+  const { stop: stopAutoScroll, pause: pauseAutoScroll, endedCount } = autoScroll;
+  // Whichever was chosen last wins: starting auto-scroll stops audio (audio moves the page itself).
+  const toggleAutoScroll = () => {
+    if (autoScroll.active) { autoScroll.stop(); return; }
+    if (isPlaying) stopAudio();
+    triggerHaptic('light');
+    autoScroll.start();
+  };
+  // Reaching the end of the chapter: a gentle nudge toward Mark as Read.
+  const [nudgeMark, setNudgeMark] = useState(false);
+  useEffect(() => {
+    if (!endedCount) return undefined;
+    setNudgeMark(true);
+    const t = setTimeout(() => setNudgeMark(false), 1400);
+    return () => clearTimeout(t);
+  }, [endedCount]);
   // A new chapter never starts scrolling by itself.
   useEffect(() => { stopAutoScroll(); }, [book.index, chapter, stopAutoScroll]);
   // Audio follows along on its own, so auto-scroll steps aside while it plays.
@@ -597,8 +613,8 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
         {/* Right: auto-scroll */}
         <div className="w-10 flex justify-end">
           <button
-            onClick={() => (autoScroll.active ? autoScroll.stop() : autoScroll.start())}
-            disabled={isLoading || !!loadError}
+            onClick={toggleAutoScroll}
+            disabled={!autoScroll.active && (isLoading || !!loadError || !autoScroll.canScroll)}
             className={`p-2 rounded-xl transition-colors disabled:opacity-30 ${autoScroll.active ? 'bg-primary/10 text-primary' : 'hover:bg-muted text-foreground'}`}
             aria-label={autoScroll.active ? 'Turn off auto-scroll' : 'Auto-scroll'}
             aria-pressed={autoScroll.active}
@@ -669,12 +685,26 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
       <div className="relative h-0 shrink-0">
         <AnimatePresence>
           {autoScroll.active && selectedVerses.length === 0 && (
+            <div className="absolute bottom-3 inset-x-0 flex flex-col items-center gap-2 pointer-events-none">
+            <AnimatePresence>
+              {autoScroll.showTip && (
+                <motion.p
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  className="text-xs font-medium text-background bg-foreground/85 rounded-full px-3 py-1.5 shadow"
+                  data-autoscroll-tip
+                >
+                  Touch the page anytime to pause
+                </motion.p>
+              )}
+            </AnimatePresence>
             <motion.div
               initial={{ y: 12, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 12, opacity: 0 }}
               transition={{ duration: 0.18 }}
-              className="absolute bottom-3 inset-x-0 mx-auto w-max flex items-center gap-1 rounded-full bg-card/95 backdrop-blur border border-border shadow-lg px-1.5 py-1.5"
+              className="pointer-events-auto flex items-center gap-1 rounded-full bg-card/95 backdrop-blur border border-border shadow-lg px-1.5 py-1.5"
               data-autoscroll-pill
             >
               <button
@@ -713,6 +743,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
                 <X className="w-4 h-4" />
               </button>
             </motion.div>
+            </div>
           )}
         </AnimatePresence>
       </div>
@@ -819,6 +850,12 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
             </button>
           </div>
 
+          <motion.div
+            className="flex-1 flex"
+            animate={nudgeMark && !isMarked ? { scale: [1, 1.04, 1, 1.04, 1] } : { scale: 1 }}
+            transition={{ duration: 1.2 }}
+            data-mark-nudge={nudgeMark && !isMarked ? '' : undefined}
+          >
           <button
             onClick={handleMarkRead}
             disabled={isMarkingRead || isMarked || (!demoMode && !userId)}
@@ -831,6 +868,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
             <BookOpen className="w-4 h-4" />
             {isMarked ? 'Marked as Read ✓' : isMarkingRead ? 'Saving...' : 'Mark as Read'}
           </button>
+          </motion.div>
 
           {/* Audio toggle */}
           <button
