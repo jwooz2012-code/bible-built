@@ -250,6 +250,12 @@ export function nameOf(u: any) {
   return typeof u?.email === 'string' && u.email.includes('@') ? u.email.split('@')[0] : u?.full_name;
 }
 
+// Checked Rest & Reflect days ('YYYY-MM-DD') on a user record: they count toward the
+// streak like a reading day and never use a grace day.
+const restDaysOf = (u: any): string[] => (Array.isArray(u?.restDays)
+  ? u.restDays.filter((d: unknown) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))
+  : []);
+
 // Public profile fields for friends and group members (never their email).
 const publicProfile = (u: any, wallet: any) => ({
   id: u.id,
@@ -266,6 +272,8 @@ const publicProfile = (u: any, wallet: any) => ({
   challengePerfects: u.challengePerfects ?? 0,
   statsSharedCount: u.statsSharedCount ?? 0,
   statsReceivedCount: u.statsReceivedCount ?? 0,
+  // Recent rest days, so "read today" can show who rested.
+  restDays: restDaysOf(u).slice(-14),
 });
 
 export async function handleGetFriendsPage(base44: any, user: any, body: any = {}) {
@@ -320,8 +328,10 @@ export async function handleGetFriendsPage(base44: any, user: any, body: any = {
     const { recentLogs, milestones } = summarizeReading(feedLists, { today, weekStart: today, now: Date.now(), historyCap: FEED_LOGS_PER_PERSON, graceMonths: new Set() });
     // Each friend's streak, from their longer history: grace days in every month they read, and this month.
     const streaks: Record<string, number> = {};
+    const restById: Record<string, string[]> = {};
+    users.forEach((u: any) => { restById[u.id] = restDaysOf(u); });
     for (const id of friendIds) {
-      const days = readDays[id] ?? [];
+      const days = [...new Set([...(readDays[id] ?? []), ...(restById[id] ?? [])])];
       const graceByMonth: Record<string, number> = { [today.substring(0, 7)]: GRACE_DAYS_PER_MONTH };
       days.forEach((d) => { graceByMonth[d.substring(0, 7)] = GRACE_DAYS_PER_MONTH; });
       streaks[id] = days.length ? streakWithGrace([...days].sort().reverse(), today, graceByMonth) : 0;

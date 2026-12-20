@@ -11,7 +11,10 @@ export function greetingFor(date = new Date()) {
   return 'Good evening';
 }
 
-export function streakLine({ readToday, currentStreak }) {
+export function streakLine({ readToday, currentStreak, restedToday = false }) {
+  if (restedToday && !readToday) {
+    return currentStreak > 1 ? `Rest day checked. ${currentStreak} days and counting. 🌿` : 'Rest day checked. Your streak is safe. 🌿';
+  }
   if (readToday) {
     return currentStreak > 1 ? `You've read today. ${currentStreak} days and counting.` : "You've read today. Well done.";
   }
@@ -21,7 +24,7 @@ export function streakLine({ readToday, currentStreak }) {
   return 'A great day to open your Bible.';
 }
 
-export default function HomeGreeting({ user, readToday, currentStreak }) {
+export default function HomeGreeting({ user, readToday, currentStreak, restedToday = false }) {
   const { showDecor } = useHolidayDecor();
   const now = new Date();
   const name = user?.displayName || user?.full_name?.split(' ')[0] || '';
@@ -33,7 +36,7 @@ export default function HomeGreeting({ user, readToday, currentStreak }) {
       <p className="text-2xl font-bold text-foreground tracking-tight">
         {hello}{name ? `, ${name}` : ''}
       </p>
-      <p className="text-sm text-muted-foreground mt-0.5">{streakLine({ readToday, currentStreak })}</p>
+      <p className="text-sm text-muted-foreground mt-0.5">{streakLine({ readToday, currentStreak, restedToday })}</p>
     </div>
   );
 }

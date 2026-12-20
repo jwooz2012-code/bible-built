@@ -1,6 +1,7 @@
 import { TOTAL_CHAPTERS, OT_CHAPTERS, NT_CHAPTERS, BIBLE_BOOKS } from '@/components/bible/bibleData';
 import { computeStreakWithGrace, computeStreaks } from '@/components/trackers/deriveStats';
 import { hasUnlockedChallenge } from '@/data/challenges';
+import { restDaysOf, streakDaysDesc } from '@/components/streak/restDays';
 
 /**
  * BADGE ENGINE — SINGLE SOURCE OF TRUTH
@@ -101,7 +102,8 @@ function computeCanonicalMetrics(logs, user = null) {
   
   // Grace-aware streak computation — consistent with Home, Profile, Stats, GroupDetail
   const todayKey = new Date().toISOString().split('T')[0];
-  const sortedDesc = [...uniqueDays].sort().reverse();
+  // Checked rest days count toward streaks (not toward days read).
+  const sortedDesc = streakDaysDesc([...uniqueDays], restDaysOf(user));
   const graceMap = {};
   if (sortedDesc.length) {
     for (const d of uniqueDays) { graceMap[d.substring(0, 7)] = 2; }

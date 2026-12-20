@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { groupByDateKey, computeStreakWithGrace } from '@/components/trackers/deriveStats';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
+import { useAuth } from '@/lib/AuthContext';
+import { restDaysOf, streakDaysDesc } from '@/components/streak/restDays';
 
 const GRACE_DAYS_PER_MONTH = 2;
 
@@ -10,6 +12,10 @@ export function useStreakWithGrace(logs, userId) {
   const queryClient = useQueryClient();
   const today = getDateKey();
   const currentMonthKey = today.substring(0, 7);
+  // The signed-in reader's checked rest days keep the streak going without grace days.
+  const { user } = useAuth();
+  const restDays = user?.id && user.id === userId ? restDaysOf(user) : [];
+  const restKey = restDays.join(',');
 
   // Fetch all grace day records for this user
   const { data: graceDayRecords = [] } = useQuery({
@@ -38,9 +44,9 @@ export function useStreakWithGrace(logs, userId) {
   const { currentStreak, graceDaysConsumed, graceCoveredDates } = useMemo(() => {
     if (!logs || !logs.length) return { currentStreak: 0, graceDaysConsumed: {}, graceCoveredDates: [] };
     const dateCountMap = groupByDateKey(logs);
-    const sortedDates = Array.from(dateCountMap.keys()).sort().reverse();
+    const sortedDates = streakDaysDesc(Array.from(dateCountMap.keys()), restKey ? restKey.split(',') : []);
     return computeStreakWithGrace(sortedDates, today, graceAvailableByMonth);
-  }, [logs, today, graceAvailableByMonth]);
+  }, [logs, today, graceAvailableByMonth, restKey]);
 
   // Sync consumed grace days to DB — always reconcile bidirectionally
   const syncedRef = useRef({});

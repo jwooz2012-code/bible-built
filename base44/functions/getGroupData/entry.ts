@@ -139,6 +139,12 @@ export function streakMilestones(logs: any[], truncated: boolean) {
   return events;
 }
 
+// Checked Rest & Reflect days ('YYYY-MM-DD') on a user record: they count toward the
+// streak like a reading day and never use a grace day.
+const restDaysOf = (u: any): string[] => (Array.isArray(u?.restDays)
+  ? u.restDays.filter((d: unknown) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))
+  : []);
+
 // Only the fields the feed uses.
 const feedLog = (l: any) => ({
   userId: l.userId, book: l.book, chapter: l.chapter, dateKey: l.dateKey,
@@ -149,17 +155,19 @@ const feedLog = (l: any) => ({
 // older reading exists that isn't in `logs` (as with the old 2,000-entry cap), so milestones
 // are worked out conservatively. `bookLogs`, when given, is the person's complete reading
 // of the books they read recently, used for "finished a book".
-export function summarizeOne(userId: string, logs: any[], o: { today: string; weekStart: string; since: number; recentFrom: string; grace: Record<string, number>; truncated: boolean; bookLogs?: any[] | null }) {
+export function summarizeOne(userId: string, logs: any[], o: { today: string; weekStart: string; since: number; recentFrom: string; grace: Record<string, number>; truncated: boolean; bookLogs?: any[] | null; restDays?: string[] }) {
   const recent = logs.filter((l) => logTime(l) >= o.since || (l.dateKey ?? '') >= o.recentFrom).map(feedLog);
   const milestones: any[] = [];
   const books = o.bookLogs ? bookCompletions(o.bookLogs, false) : bookCompletions(logs, o.truncated);
   books.filter((e) => e.time >= o.since).forEach((e) => milestones.push({ kind: 'book', userId, ...e }));
   streakMilestones(logs, o.truncated).filter((e) => e.time >= o.since).forEach((e) => milestones.push({ kind: 'streak', userId, ...e }));
-  const dates = [...new Set(logs.map((l) => l.dateKey).filter(Boolean))].sort().reverse() as string[];
+  const rest = o.restDays ?? [];
+  const dates = [...new Set([...logs.map((l) => l.dateKey).filter(Boolean), ...rest])].sort().reverse() as string[];
   const stats = {
     streak: streakWithGrace(dates, o.today, o.grace),
     weekChapters: logs.filter((l) => l.dateKey >= o.weekStart && l.dateKey <= o.today).length,
     readToday: logs.some((l) => l.dateKey === o.today),
+    restedToday: rest.includes(o.today),
   };
   return { recent, milestones, stats };
 }
@@ -508,6 +516,7 @@ export async function handleGetGroupData(base44: any, user: any, body: any) {
       avatarEmoji: u.avatarEmoji,
       avatarDefaultId: u.avatarDefaultId,
       streak: u.streak,
+      restDays: restDaysOf(u),
     });
   });
 
@@ -536,12 +545,14 @@ export async function handleGetGroupData(base44: any, user: any, body: any) {
     const stats: Record<string, any> = {};
     for (const id of memberIds) {
       const r = settled.get(id) ?? { logs: [], truncated: false, bookLogs: null };
-      const one = summarizeOne(id, r.logs, { today, weekStart, since, recentFrom, grace, truncated: r.truncated, bookLogs: r.bookLogs });
+      const rest = members.find((m) => m.id === id)?.restDays ?? [];
+      const one = summarizeOne(id, r.logs, { today, weekStart, since, recentFrom, grace, truncated: r.truncated, bookLogs: r.bookLogs, restDays: rest });
       recentLogs.push(...one.recent);
       milestones.push(...one.milestones);
       stats[id] = one.stats;
     }
-    const withStats = members.map((m) => ({ ...m, stats: stats[m.id] ?? { streak: 0, weekChapters: 0, readToday: false } }));
+    // Members carry only recent rest days; their streak above used all of them.
+    const withStats = members.map((m) => ({ ...m, restDays: (m.restDays ?? []).slice(-14), stats: stats[m.id] ?? { streak: 0, weekChapters: 0, readToday: false, restedToday: false } }));
     return { status: 200, body: { format: 'summary-1', group: noEmail(group), members: withStats, logs: recentLogs, milestones } };
   }
 

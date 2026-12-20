@@ -53,6 +53,7 @@ import CheeredPopup from '@/components/community/CheeredPopup';
 import ChristmasCountdown from '@/components/holiday/ChristmasCountdown';
 import HomeSnow from '@/components/holiday/HomeSnow';
 import HomeGreeting from '@/components/home/HomeGreeting';
+import { restDaysOf, streakDaysDesc } from '@/components/streak/restDays';
 import DailyTrivia from '@/components/home/DailyTrivia';
 import { useHolidayDecor, isChristmasChapter, bookHasChristmasChapters } from '@/components/holiday/holidaySeason';
 import RecapEntryCard from '@/components/recap/RecapEntryCard';
@@ -218,6 +219,10 @@ export default function Home() {
   const { data: challengeAttempts = [] } = useChallengeAttempts(userId);
 
   const currentStreak = useStreakWithGrace(allTimeLogs, userId).currentStreak;
+  // Checked Rest & Reflect days count toward the streak (and the longest streak).
+  const restDays = restDaysOf(user);
+  const restKey = restDays.join(',');
+  const restedToday = restDays.includes(today);
 
   const trackerStats = useMemo(() => {
     if (!allTimeLogs.length) {
@@ -249,10 +254,11 @@ export default function Home() {
     const ntUnique = dedupeChapterIds(yearNtLogs);
 
     const dateCountMap = groupByDateKey(allTimeLogs);
-    const sortedDates = Array.from(dateCountMap.keys()).sort().reverse();
+    const rest = restKey ? restKey.split(',') : [];
+    const sortedDates = streakDaysDesc(Array.from(dateCountMap.keys()), rest);
     const { longestStreak } = computeStreaks(sortedDates, today);
     const { thisWeekChapters, thisWeekActiveDays, deltaVsLastWeek } = computeWeeklySummary(dateCountMap, today);
-    const records = computeRecords(dateCountMap, allTimeLogs);
+    const records = computeRecords(dateCountMap, allTimeLogs, rest);
 
     return {
       lifetimeUniqueChapters: lifetimeUnique.size,
@@ -267,7 +273,7 @@ export default function Home() {
       deltaVsLastWeek,
       records
     };
-  }, [allTimeLogs, today]);
+  }, [allTimeLogs, today, restKey]);
 
   const currentYear = new Date().getFullYear();
   const now = new Date();
@@ -523,7 +529,7 @@ export default function Home() {
       <div className="max-w-6xl mx-auto px-5 pb-8">
         {!selectedBook && (
           <>
-            <HomeGreeting user={user} readToday={todayLogs.length > 0} currentStreak={currentStreak} />
+            <HomeGreeting user={user} readToday={todayLogs.length > 0} currentStreak={currentStreak} restedToday={restedToday} />
 
             <AnimatePresence>
               {showRecapCard && (
@@ -575,6 +581,7 @@ export default function Home() {
               currentStreak={currentStreak}
               records={trackerStats.records}
               todayLogs={todayLogs}
+              restedToday={restedToday}
               thisWeekChapters={trackerStats.thisWeekChapters}
               yearChapters={yearChaptersRead}
             />

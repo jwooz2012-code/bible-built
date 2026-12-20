@@ -13,6 +13,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { useReadingLogsRange } from '@/components/bible/hooks/useReadingLogsRange';
 import { useReadingStats } from '@/components/bible/hooks/useReadingStats';
 import { useCurrentStreak } from '@/components/bible/hooks/useCurrentStreak';
+import { restDaysOf } from '@/components/streak/restDays';
 import { TOTAL_CHAPTERS, BIBLE_BOOKS } from '@/components/bible/bibleData';
 import { Pencil, CalendarCheck, RefreshCw, BarChart2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -81,10 +82,10 @@ export default function Stats() {
     const sectionCoverage = computeSectionCoverage(lifetimeLogs, BOOK_TO_SECTION, sectionTotals);
     const bookProgressYear = computeBookProgress(yearLogs, BIBLE_BOOKS, 'year');
     const bookProgressLifetime = computeBookProgress(lifetimeLogs, BIBLE_BOOKS, 'lifetime');
-    const records = computeRecords(dateCountMap, lifetimeLogs);
+    const records = computeRecords(dateCountMap, lifetimeLogs, restDaysOf(user));
 
     return { velocity, sectionCoverage, bookProgressYear, bookProgressLifetime, records };
-  }, [lifetimeLogs, yearLogs, today]);
+  }, [lifetimeLogs, yearLogs, today, user]);
 
   const baselineCompletions = user?.baselineCompletions || 0;
   const trackedCompletions = lifetimeStats.timesThroughBible;

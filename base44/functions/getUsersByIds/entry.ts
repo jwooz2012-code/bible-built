@@ -76,6 +76,12 @@ export function nameOf(u: any) {
   return typeof u?.email === 'string' && u.email.includes('@') ? u.email.split('@')[0] : u?.full_name;
 }
 
+// Checked Rest & Reflect days ('YYYY-MM-DD') on a user record: they count toward the
+// streak like a reading day and never use a grace day.
+const restDaysOf = (u: any): string[] => (Array.isArray(u?.restDays)
+  ? u.restDays.filter((d: unknown) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))
+  : []);
+
 export async function handleGetUsersByIds(base44: any, body: any) {
   const db = base44.asServiceRole.entities;
   const ids = Array.isArray(body?.ids)
@@ -108,6 +114,7 @@ export async function handleGetUsersByIds(base44: any, body: any) {
       challengeAttempts: u.challengeAttempts ?? 0,
       challengePerfects: u.challengePerfects ?? 0,
       statsSharedCount: u.statsSharedCount ?? 0,
+      restDays: restDaysOf(u),
       statsReceivedCount: u.statsReceivedCount ?? 0,
     })),
   };

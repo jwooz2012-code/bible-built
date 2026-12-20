@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { CheckCircle2, BookOpen, ChevronRight, ChevronLeft, Pencil } from 'lucide-react';
 import { triggerHaptic } from '@/components/utils/haptics';
 import { useMarkTodayComplete } from '@/components/bible/hooks/useMarkTodayComplete';
+import RestDayCheck from '@/components/streak/RestDayCheck';
 import { formatDateKey } from '@/components/bible/utils/dateUtils';
 import {
   FF_START, FF_END, REST_VERSE,
@@ -46,6 +47,23 @@ export default function FamilyFoundationsCard({ plan, allTimeLogs = [], todayKey
   const beforeStart = viewKey < FF_START;
   const afterEnd = viewKey > FF_END;
   const isRest = !day && !beforeStart && !afterEnd;
+  // On a rest day, the chapters from the past week to reflect on, e.g. "Acts 19–21".
+  const weekReading = useMemo(() => {
+    if (!isRest) return '';
+    const [y, m, dd] = viewKey.split('-').map(Number);
+    const from = new Date(Date.UTC(y, m - 1, dd - 6)).toISOString().slice(0, 10);
+    const byBook = [];
+    for (const d of familyFoundationsDays()) {
+      if (d.date < from || d.date >= viewKey) continue;
+      const last = byBook[byBook.length - 1];
+      if (last && last.book === d.bookName) { if (!last.chapters.includes(d.chapter)) last.chapters.push(d.chapter); }
+      else byBook.push({ book: d.bookName, chapters: [d.chapter] });
+    }
+    return byBook.map(({ book, chapters }) => {
+      const lo = chapters[0], hi = chapters[chapters.length - 1];
+      return lo === hi ? `${book} ${lo}` : `${book} ${lo}–${hi}`;
+    }).join(' and ');
+  }, [isRest, viewKey]);
   const upcoming = useMemo(() => {
     const from = viewKey < FF_START ? FF_START : viewKey;
     return familyFoundationsDays().find((d) => d.date > viewKey && d.date >= from) || null;
@@ -156,8 +174,14 @@ export default function FamilyFoundationsCard({ plan, allTimeLogs = [], todayKey
 
       {isRest && (
         <>
-          <span className="text-[22px] font-semibold text-foreground leading-snug tracking-tight block">Rest, worship and enjoy your family. 🌿</span>
+          <span className="text-[22px] font-semibold text-foreground leading-snug tracking-tight block">Rest, worship and reflect. 🌿</span>
+          <p className="text-sm text-foreground/80 mt-2" data-ff-reflect>
+            {weekReading
+              ? <>Take a quiet moment with this week’s reading, <span className="font-semibold text-foreground">{weekReading}</span>. What is God saying to you?</>
+              : 'Take a quiet moment with God. What is He saying to you this week?'}
+          </p>
           <p className="text-sm text-muted-foreground mt-2 italic">“{REST_VERSE.text}” <span className="not-italic">{REST_VERSE.ref}</span></p>
+          {isToday && <RestDayCheck todayKey={todayKey} readToday={allTimeLogs.some((l) => l.dateKey === todayKey)} className="mt-4" />}
           {upcoming && (
             <p className="text-sm text-muted-foreground mt-3">Next: <span className="font-semibold text-foreground">{shortDay(upcoming.date).split(',')[0]} · {upcoming.bookName} {upcoming.chapter}</span></p>
           )}

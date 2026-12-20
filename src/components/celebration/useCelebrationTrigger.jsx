@@ -6,18 +6,19 @@ import { computeBadgeState } from '@/components/badges/badgeEngine';
 import { BIBLE_BOOKS } from '@/components/bible/bibleData';
 import { CELEBRATION_TYPES } from './CelebrationContext';
 import { computeStreakWithGrace } from '@/components/trackers/deriveStats';
+import { restDaysOf, streakDaysDesc } from '@/components/streak/restDays';
 
 const STREAK_MILESTONES = new Set([3, 7, 14, 30, 50, 100, 150, 200, 365]);
 
 /** Compute current streak from raw logs using the canonical grace-aware method. */
-function streakFromLogs(logs) {
+function streakFromLogs(logs, restDays = []) {
   if (!logs || logs.length === 0) return 0;
   const todayKey = new Date().toISOString().split('T')[0];
   const uniqueDays = Array.from(new Set(logs.map(l => l.dateKey)));
   const graceMap = {};
   for (const d of uniqueDays) { graceMap[d.substring(0, 7)] = 2; }
   graceMap[todayKey.substring(0, 7)] = 2;
-  const sortedDesc = [...uniqueDays].sort().reverse();
+  const sortedDesc = streakDaysDesc(uniqueDays, restDays);
   return computeStreakWithGrace(sortedDesc, todayKey, graceMap).currentStreak;
 }
 
@@ -59,8 +60,8 @@ export function detectNewCelebrations({ prevLogs, newLogs, newLog, user }) {
   }
 
   // Streak milestone — grace-aware, consistent with Home, Profile, Stats, GroupDetail
-  const prevStreak = streakFromLogs(prevLogs);
-  const newStreak = streakFromLogs(newLogs);
+  const prevStreak = streakFromLogs(prevLogs, restDaysOf(user));
+  const newStreak = streakFromLogs(newLogs, restDaysOf(user));
   if (newStreak > prevStreak && STREAK_MILESTONES.has(newStreak)) {
     celebrations.push({
       type: CELEBRATION_TYPES.STREAK,

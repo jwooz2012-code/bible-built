@@ -250,9 +250,9 @@ export function computeSectionCoverage(logs, bookToSectionMap, sectionTotals) {
   return result;
 }
 
-export function computeRecords(dateCountMap, logs) {
-  // Longest streak computed separately
-  const sortedDates = Array.from(dateCountMap.keys()).sort().reverse();
+export function computeRecords(dateCountMap, logs, restDays = []) {
+  // Longest streak computed separately (checked rest days count toward it)
+  const sortedDates = [...new Set([...dateCountMap.keys(), ...restDays])].sort().reverse();
   const { longestStreak } = computeStreaks(sortedDates, sortedDates[0] || '2026-01-05');
 
   // Best calendar week (Sunday–Saturday)
