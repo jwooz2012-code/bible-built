@@ -450,6 +450,28 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
     triggerHaptic('light');
     autoScroll.start();
   };
+  // A light haptic tap whenever it pauses or resumes, however that happened
+  // (a tap on the page or the pill's button).
+  const pausedOnce = useRef(false);
+  useEffect(() => {
+    if (!autoScroll.active) { pausedOnce.current = false; return; }
+    if (!pausedOnce.current && !autoScroll.paused) { pausedOnce.current = true; return; }
+    triggerHaptic('light');
+  }, [autoScroll.paused, autoScroll.active]);
+  const changeAutoScrollSpeed = (step) => {
+    triggerHaptic('light');
+    autoScroll.changeSpeed(step);
+  };
+  // While the bars are slid away, keep them out of reach of screen readers and the
+  // keyboard too, not just out of sight.
+  useEffect(() => {
+    for (const el of [headerRef.current, bottomRef.current]) {
+      if (!el) continue;
+      el.inert = immersive;
+      if (immersive) el.setAttribute('inert', ''); else el.removeAttribute('inert');
+    }
+  }, [immersive]);
+
   // Reaching the end of the chapter: a gentle nudge toward Mark as Read.
   const [nudgeMark, setNudgeMark] = useState(false);
   useEffect(() => {
@@ -648,7 +670,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
                 {autoScroll.paused ? <Play className="w-4 h-4 ml-0.5" /> : <Pause className="w-4 h-4" />}
               </button>
               <button
-                onClick={() => autoScroll.changeSpeed(-1)}
+                onClick={() => changeAutoScrollSpeed(-1)}
                 disabled={autoScroll.speedIdx === 0}
                 className="w-9 h-9 rounded-full flex items-center justify-center text-foreground hover:bg-muted disabled:opacity-30"
                 aria-label="Slower"
@@ -661,7 +683,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
                 ))}
               </div>
               <button
-                onClick={() => autoScroll.changeSpeed(1)}
+                onClick={() => changeAutoScrollSpeed(1)}
                 disabled={autoScroll.speedIdx === AUTO_SCROLL_SPEEDS.length - 1}
                 className="w-9 h-9 rounded-full flex items-center justify-center text-foreground hover:bg-muted disabled:opacity-30"
                 aria-label="Faster"
@@ -757,15 +779,18 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
           <button
             onClick={toggleAutoScroll}
             disabled={!autoScroll.active && (isLoading || !!loadError || !autoScroll.canScroll)}
-            className={`w-10 h-10 flex items-center justify-center rounded-xl transition-colors shrink-0 disabled:opacity-30 ${
+            className={`relative w-10 h-10 flex items-center justify-center rounded-xl transition-colors shrink-0 disabled:opacity-30 ${
               autoScroll.active ? 'bg-primary/10 text-primary' : 'hover:bg-muted text-foreground'
             }`}
-            aria-label={autoScroll.active ? 'Turn off auto-scroll' : 'Auto-scroll'}
+            aria-label={autoScroll.active ? 'Turn off auto-scroll' : autoScroll.isNew ? 'Auto-scroll (new)' : 'Auto-scroll'}
             aria-pressed={autoScroll.active}
             title="Auto-scroll"
             data-autoscroll-toggle
           >
             <ChevronsDown className="w-5 h-5" />
+            {autoScroll.isNew && autoScroll.canScroll && !autoScroll.active && (
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-sky-500 ring-2 ring-card" data-autoscroll-new aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>

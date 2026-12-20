@@ -73,6 +73,10 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
   const [canScroll, setCanScroll] = useState(false); // false when the chapter fits on screen
   const [endedCount, setEndedCount] = useState(0); // bumps each time it reaches the chapter's end
   const [showTip, setShowTip] = useState(false);   // first-use "tap to pause" tip
+  // Never used on this device yet: the button shows a small "new" dot until first use.
+  const [isNew, setIsNew] = useState(() => {
+    try { return !localStorage.getItem(TIP_KEY); } catch { return false; }
+  });
   const [controlsShown, setControlsShown] = useState(false);
   const [pokedAt, setPokedAt] = useState(0);       // restarts the controls' fade timer
   const [focusIdx, setFocusIdx] = useState(-1);    // follow-along verse, -1 when off
@@ -259,6 +263,7 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
     if (el && isAtEnd(el)) el.scrollTop = 0;
     setPaused(false);
     setActive(true);
+    setIsNew(false);
     try {
       if (!localStorage.getItem(TIP_KEY)) {
         localStorage.setItem(TIP_KEY, '1');
@@ -284,5 +289,5 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
     });
   }, []);
 
-  return { active, paused, running, speedIdx, canScroll, endedCount, showTip, controlsShown, focusIdx, start, stop, togglePause, changeSpeed };
+  return { active, paused, running, speedIdx, canScroll, endedCount, showTip, controlsShown, focusIdx, isNew, start, stop, togglePause, changeSpeed };
 }
