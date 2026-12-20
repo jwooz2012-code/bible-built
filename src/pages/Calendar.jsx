@@ -120,7 +120,7 @@ export default function Calendar() {
 
   const selectedDayLogs = selectedDay ? (logsByDay[selectedDay] || []) : [];
   // Rest & Reflect days: count toward the streak without a reading or a grace day.
-  const { restDays, setRestDay, isSaving: isSavingRest } = useRestDay(todayKey);
+  const { restDays, setRestDay, isSaving: isSavingRest, showIntro: showRestIntro, dismissIntro: dismissRestIntro } = useRestDay(todayKey);
   const restSet = new Set(restDays);
   const selectedIsRest = !!selectedDay && restSet.has(selectedDay);
 
@@ -266,6 +266,18 @@ export default function Calendar() {
         <PageHeader title="Calendar" subtitle="Track your daily reading" />
 
         <GraceDaysBanner tierColor={tierColor} graceDaysUsed={graceDaysUsed} />
+
+        {showRestIntro && (
+          <div className="flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 mb-3" style={{ background: 'rgba(14,165,233,0.08)', border: '1px solid rgba(14,165,233,0.22)' }} data-rest-intro>
+            <span className="text-base leading-5">🌿</span>
+            <p className="flex-1 text-[13px] leading-5 text-muted-foreground">
+              <span className="font-semibold text-foreground">New: </span>Took a rest day? Tap that day to mark it. It counts toward your streak.
+            </p>
+            <button type="button" aria-label="Dismiss" onClick={dismissRestIntro} className="p-1 -m-1 text-muted-foreground/60 hover:text-muted-foreground">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
         {/* Momentum Stats */}
         <motion.div

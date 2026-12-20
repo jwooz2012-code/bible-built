@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { triggerHaptic } from '@/components/utils/haptics';
 import { useRestDay } from '@/components/streak/useRestDay';
@@ -10,7 +10,7 @@ const REST = 'hsl(199 70% 45%)';
 // going without using a grace day. If they've already read today, the day already
 // counts, so it just says so.
 export default function RestDayCheck({ todayKey, readToday = false, className = '' }) {
-  const { restedToday, markRested, isSaving } = useRestDay(todayKey);
+  const { restedToday, markRested, isSaving, showIntro, dismissIntro } = useRestDay(todayKey);
   if (readToday) {
     return (
       <div className={className}>
@@ -37,9 +37,17 @@ export default function RestDayCheck({ todayKey, readToday = false, className = 
             : 'Rest & Reflect'}
         </Button>
       </motion.div>
-      {!restedToday && (
+      {!restedToday && (showIntro ? (
+        <div className="flex items-start gap-1.5 mt-2" data-rest-intro>
+          <span className="shrink-0 whitespace-nowrap text-[10px] leading-4 font-bold uppercase tracking-wide px-1.5 rounded-full text-white" style={{ background: REST }}>✨ New</span>
+          <p className="flex-1 text-xs leading-4 text-muted-foreground">Rested today? Check it. Your streak keeps going, no grace day used.</p>
+          <button type="button" aria-label="Dismiss" onClick={(e) => { e.stopPropagation(); dismissIntro(); }} className="p-1 -m-1 text-muted-foreground/60 hover:text-muted-foreground">
+            <X className="w-3 h-3" />
+          </button>
+        </div>
+      ) : (
         <p className="text-xs text-muted-foreground text-center mt-2">Check it to keep your streak going. No grace day used.</p>
-      )}
+      ))}
     </div>
   );
 }
