@@ -38,14 +38,16 @@ function loadSpeedIdx() {
 
 const isAtEnd = (el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
 
-// The verse crossing the reading line. Near the top the line starts at the top
-// edge, and near the end it slides to the bottom, so the first and last verses
-// each get their turn even though they never reach the middle of the screen.
-function verseAtReadingLine(el, items) {
-  const h = el.clientHeight;
-  const remaining = el.scrollHeight - h - el.scrollTop;
+// The verse crossing the reading line, measured within the readable area (inside
+// any bars laid over the text). Near the top the line starts at the top edge, and
+// near the end it slides to the bottom, so the first and last verses each get
+// their turn even though they never reach the middle of the screen.
+function verseAtReadingLine(el, items, insets) {
+  const top = insets?.top || 0;
+  const h = Math.max(1, el.clientHeight - top - (insets?.bottom || 0));
+  const remaining = el.scrollHeight - el.clientHeight - el.scrollTop;
   const offset = Math.min(h - 1, Math.min(el.scrollTop, h * READING_LINE) + Math.max(0, h * (1 - READING_LINE) - remaining));
-  const line = el.getBoundingClientRect().top + offset;
+  const line = el.getBoundingClientRect().top + top + offset;
   // Binary search: the last verse whose top is at or above the line.
   let lo = 0;
   let hi = items.length - 1;
@@ -62,7 +64,8 @@ function verseAtReadingLine(el, items) {
 // contentKey: changes whenever the page content changes (chapter, text size), so
 // the hook can re-check whether there's anything to scroll.
 // itemsRef: ref to the array of verse elements, in order, for the follow-along marker.
-export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = false, contentKey = '', itemsRef = null } = {}) {
+// insets: { top, bottom } px of bars laid over the text, so the reading line sits in the readable area.
+export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = false, contentKey = '', itemsRef = null, insets = null } = {}) {
   const [active, setActive] = useState(false);   // auto-scroll is switched on
   const [paused, setPaused] = useState(false);   // they tapped pause
   const [speedIdx, setSpeedIdx] = useState(loadSpeedIdx);
@@ -84,18 +87,30 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
   useEffect(() => {
     const el = containerRef.current;
     if (!running || !el) return undefined;
+    // Smooth motion: the page scrolls in whole pixels (all browsers allow that),
+    // and the text is shifted by the leftover fraction of a pixel, snapped to the
+    // screen's own pixels (a third of a pixel on most iPhones). The shift is a GPU
+    // transform, so it glides instead of stepping. If they move the page themselves,
+    // it carries on from where they left it.
+    const inner = el.firstElementChild;
+    const step = 1 / Math.max(1, window.devicePixelRatio || 1);
     let raf = 0;
     let last = 0;
-    let carry = 0;
+    let pos = el.scrollTop;
+    let lastSet = el.scrollTop;
+    const setShift = (px) => {
+      if (inner) inner.style.transform = px > 0.001 ? `translate3d(0, ${-px}px, 0)` : '';
+    };
     const tick = (now) => {
       if (last) {
+        if (Math.abs(el.scrollTop - lastSet) > 1) pos = el.scrollTop; // they scrolled
         const dt = Math.min(now - last, 100) / 1000; // ignore long gaps (tab hidden, etc.)
-        carry += speedRef.current * dt;
-        const whole = Math.floor(carry);
-        if (whole >= 1) {
-          el.scrollTop += whole;
-          carry -= whole;
-        }
+        pos += speedRef.current * dt;
+        const whole = Math.floor(pos);
+        if (whole > el.scrollTop) el.scrollTop = whole;
+        lastSet = el.scrollTop;
+        const frac = Math.min(1, Math.max(0, pos - el.scrollTop));
+        setShift(Math.round(frac / step) * step);
         if (isAtEnd(el)) {
           setActive(false); // reached the end of the chapter
           setEndedCount((n) => n + 1);
@@ -106,11 +121,16 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      setShift(0);
+    };
   }, [running, containerRef]);
 
   // Dragging or the wheel holds it; it resumes a moment after they stop.
   // A tap (a click that wasn't a drag) while it runs pauses it and shows the controls.
+  const insetsRef = useRef(insets);
+  insetsRef.current = insets;
   const runningRef = useRef(false);
   runningRef.current = active && !paused && !blocked;
   useEffect(() => {
@@ -183,7 +203,7 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
     const items = itemsRef?.current;
     if (!active || !el || !items) { setFocusIdx(-1); return undefined; }
     let raf = 0;
-    const update = () => { raf = 0; setFocusIdx(verseAtReadingLine(el, items)); };
+    const update = () => { raf = 0; setFocusIdx(verseAtReadingLine(el, items, insetsRef.current)); };
     const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
     update();
     el.addEventListener('scroll', onScroll, { passive: true });

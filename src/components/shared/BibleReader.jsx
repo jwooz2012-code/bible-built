@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X, ChevronLeft, ChevronRight, Volume2, VolumeX, Play, Pause,
@@ -518,13 +518,46 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
   }, [verses]);
   const fontSize = FONT_SIZES[fontSizeIdx];
 
+  // The header and bottom bar sit over the text (the text fills the screen), so they
+  // can slide away while auto-scroll runs without the text jumping. Their heights
+  // set the text's padding; the top safe band stays so text never runs under the notch.
+  const headerRef = useRef(null);
+  const bottomRef = useRef(null);
+  const [bars, setBars] = useState({ top: 0, bottom: 0, safeTop: 0 });
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    const bottom = bottomRef.current;
+    if (!header || !bottom) return undefined;
+    const measure = () => {
+      const next = {
+        top: header.offsetHeight,
+        bottom: bottom.offsetHeight,
+        safeTop: parseFloat(getComputedStyle(header).paddingTop) || 0,
+      };
+      setBars((prev) => (prev.top === next.top && prev.bottom === next.bottom && prev.safeTop === next.safeTop ? prev : next));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(measure);
+    ro.observe(header);
+    ro.observe(bottom);
+    return () => ro.disconnect();
+  }, []);
+  const barInsets = useMemo(() => ({ top: bars.top, bottom: bars.bottom }), [bars.top, bars.bottom]);
+
   // Hands-free scrolling. Waits while verse actions or a note are open.
   const autoScroll = useAutoScroll(scrollContainerRef, {
     fontPx: FONT_SIZE_PX[fontSizeIdx],
     blocked: isLoading || !!loadError || selectedVerses.length > 0 || !!noteEditor,
     contentKey: `${book.index}:${chapter}:${verses.length}:${fontSizeIdx}`,
     itemsRef: verseRefs,
+    insets: barInsets,
   });
+  // Full-screen reading: once the controls fade, the bars slide away too. A tap on
+  // the page (which pauses) brings everything back.
+  const immersive = autoScroll.running && !autoScroll.controlsShown && !isPlaying
+    && selectedVerses.length === 0 && !noteEditor;
+
   // Follow-along marker, only while auto-scroll is on (audio keeps its own highlight).
   const followIdx = autoScroll.active && !isPlaying ? autoScroll.focusIdx : -1;
   const { stop: stopAutoScroll, pause: pauseAutoScroll, endedCount } = autoScroll;
@@ -580,8 +613,20 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
       data-reader-theme={pageTheme.id}
       style={pageTheme.vars ? { ...pageTheme.vars, colorScheme: pageTheme.colorScheme } : undefined}
     >
+      {/* Top safe band: stays while the header slides away, so text never runs under the notch */}
+      <div className="absolute top-0 inset-x-0 z-10 bg-background pointer-events-none" style={{ height: bars.safeTop }} aria-hidden="true" />
+
       {/* ── Header ── */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0" style={{ paddingTop: 'max(4rem, env(safe-area-inset-top, 0px))' }}>
+      <div
+        ref={headerRef}
+        className={`absolute top-0 inset-x-0 z-20 bg-background flex items-center justify-between px-4 py-3 border-b transition-[transform,border-color] duration-300 ease-out ${immersive ? 'border-transparent' : 'border-border'}`}
+        style={{
+          paddingTop: 'max(4rem, env(safe-area-inset-top, 0px))',
+          transform: immersive ? 'translateY(-100%)' : undefined,
+        }}
+        aria-hidden={immersive || undefined}
+        data-reader-header
+      >
         {/* Left: close */}
         <div className="w-10">
           <button onClick={onClose} className="p-2 rounded-xl hover:bg-muted transition-colors">
@@ -630,7 +675,15 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
       </div>
 
       {/* ── Content ── */}
-      <div ref={scrollContainerRef} className={`flex-1 overflow-y-auto px-5 pt-4 ${autoScroll.active ? 'pb-20' : 'pb-2'}`} style={{ overscrollBehavior: 'contain' }}>
+      <div
+        ref={scrollContainerRef}
+        className="flex-1 overflow-y-auto px-5"
+        style={{
+          overscrollBehavior: 'contain',
+          paddingTop: bars.top + 16,
+          paddingBottom: bars.bottom + (autoScroll.active ? 80 : 8),
+        }}
+      >
         {isLoading && (
           <div className="flex items-center justify-center h-40">
             <div className="w-6 h-6 border-2 border-muted-foreground border-t-transparent rounded-full animate-spin" />
@@ -687,6 +740,14 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
         )}
       </div>
 
+      {/* ── Bottom: auto-scroll controls, audio, verse actions, Mark as Read ── */}
+      <div
+        ref={bottomRef}
+        className="absolute bottom-0 inset-x-0 z-20 flex flex-col transition-transform duration-300 ease-out"
+        style={{ transform: immersive ? 'translateY(100%)' : undefined }}
+        aria-hidden={immersive || undefined}
+        data-reader-bottom
+      >
       {/* ── Auto-scroll controls ── */}
       <div className="relative h-0 shrink-0">
         <AnimatePresence>
@@ -886,6 +947,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
             {audioVisible ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
           </button>
         </div>
+      </div>
       </div>
 
       {/* ── Note editor ── */}
