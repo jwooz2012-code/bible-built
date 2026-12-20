@@ -273,7 +273,6 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
     setShowTip(false);
   }, []);
 
-  const pause = useCallback(() => setPaused(true), []);
   const togglePause = useCallback(() => { setPaused((p) => !p); setPokedAt(Date.now()); }, []);
 
   const changeSpeed = useCallback((step) => {
@@ -285,5 +284,5 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
     });
   }, []);
 
-  return { active, paused, running, speedIdx, canScroll, endedCount, showTip, controlsShown, focusIdx, start, stop, pause, togglePause, changeSpeed };
+  return { active, paused, running, speedIdx, canScroll, endedCount, showTip, controlsShown, focusIdx, start, stop, togglePause, changeSpeed };
 }
