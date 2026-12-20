@@ -105,7 +105,7 @@ export default function ExperienceTypeScreen({ onContinue, initialValue = '', in
                       <p className="font-bold text-foreground">{plan.name}</p>
                       <p className="text-sm text-muted-foreground mt-0.5 leading-snug">{plan.hook}</p>
                       <p className="text-xs font-semibold mt-1.5" style={{ color: '#16A34A' }}>
-                        {plan.durationLabel} · {plan.chaptersPerDay} chapters a day
+                        {plan.paceLabel || `${plan.durationLabel} · ${plan.chaptersPerDay} chapters a day`}
                       </p>
                     </div>
                     <div
