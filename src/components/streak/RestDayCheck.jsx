@@ -7,9 +7,19 @@ import { useRestDay } from '@/components/streak/useRestDay';
 const REST = 'hsl(199 70% 45%)';
 
 // "Rest & Reflect" check-off for a planned rest day. Checking it keeps the streak
-// going without using a grace day.
-export default function RestDayCheck({ todayKey, className = '' }) {
+// going without using a grace day. If they've already read today, the day already
+// counts, so it just says so.
+export default function RestDayCheck({ todayKey, readToday = false, className = '' }) {
   const { restedToday, markRested, isSaving } = useRestDay(todayKey);
+  if (readToday) {
+    return (
+      <div className={className}>
+        <div className="w-full h-9 rounded-md flex items-center justify-center text-sm font-medium text-white" style={{ background: 'hsl(142 70% 35%)' }} data-rest-check>
+          <CheckCircle2 className="w-4 h-4 mr-2" />You read today · Streak counted
+        </div>
+      </div>
+    );
+  }
   return (
     <div className={className}>
       <motion.div whileTap={!restedToday ? { scale: 0.97 } : {}}>

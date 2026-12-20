@@ -159,7 +159,7 @@ export default function FamilyFoundationsCard({ plan, allTimeLogs = [], todayKey
         <>
           <span className="text-[22px] font-semibold text-foreground leading-snug tracking-tight block">Rest, worship and enjoy your family. 🌿</span>
           <p className="text-sm text-muted-foreground mt-2 italic">“{REST_VERSE.text}” <span className="not-italic">{REST_VERSE.ref}</span></p>
-          {isToday && <RestDayCheck todayKey={todayKey} className="mt-4" />}
+          {isToday && <RestDayCheck todayKey={todayKey} readToday={allTimeLogs.some((l) => l.dateKey === todayKey)} className="mt-4" />}
           {upcoming && (
             <p className="text-sm text-muted-foreground mt-3">Next: <span className="font-semibold text-foreground">{shortDay(upcoming.date).split(',')[0]} · {upcoming.bookName} {upcoming.chapter}</span></p>
           )}

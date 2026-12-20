@@ -22,6 +22,7 @@ import { useStreakWithGrace } from '@/components/bible/hooks/useStreakWithGrace'
 import { useReadingLogsRange as useAllLogs } from '@/components/bible/hooks/useReadingLogsRange';
 import { getTier } from '@/components/trackers/ProgressHero';
 import { Shield } from 'lucide-react';
+import { useRestDay } from '@/components/streak/useRestDay';
 
 const WEEKLY_QUOTES = [
   "Faithfulness is built one chapter at a time.",
@@ -118,6 +119,10 @@ export default function Calendar() {
   const daysReadInLast7 = last7DaysUniqueDates.size;
 
   const selectedDayLogs = selectedDay ? (logsByDay[selectedDay] || []) : [];
+  // Rest & Reflect days: count toward the streak without a reading or a grace day.
+  const { restDays, setRestDay, isSaving: isSavingRest } = useRestDay(todayKey);
+  const restSet = new Set(restDays);
+  const selectedIsRest = !!selectedDay && restSet.has(selectedDay);
 
   const firstDayOfMonth = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -343,7 +348,8 @@ export default function Calendar() {
                 const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                 const count = logsByDay[dateKey]?.length || 0;
                 const isToday = dateKey === todayKey;
-                const isGraceDay = !count && graceCoveredSet.has(dateKey);
+                const isRestDay = !count && restSet.has(dateKey);
+                const isGraceDay = !count && !isRestDay && graceCoveredSet.has(dateKey);
 
                 const getEnergyDayStyle = () => {
                   if (isToday) {
@@ -352,6 +358,7 @@ export default function Calendar() {
                       : { background: 'rgba(28,32,38,0.6)', borderColor: 'hsl(var(--primary))', borderWidth: '2px', boxShadow: '0 0 0 1px hsla(var(--primary)/0.2)' };
                   }
                   if (count > 0) return { background: 'rgba(28,32,38,0.9)', borderWidth: '1.5px', borderColor: 'hsla(var(--primary)/0.4)', boxShadow: 'inset 0 0 8px hsla(var(--primary)/0.1)' };
+                  if (isRestDay) return { background: 'rgba(14,165,233,0.10)', borderColor: 'rgba(14,165,233,0.35)', borderWidth: '1px' };
                   if (isGraceDay) return { background: `${tierColor}0D`, borderColor: `${tierColor}30`, borderWidth: '1px' };
                   return { background: 'hsl(var(--card))', borderColor: 'hsl(var(--border))' };
                 };
@@ -363,6 +370,7 @@ export default function Calendar() {
                       : { background: 'hsla(var(--accent)/0.08)', borderColor: 'hsl(var(--primary))', borderWidth: '2px', boxShadow: '0 0 0 1px hsla(var(--primary)/0.1)' };
                   }
                   if (count > 0) return { background: 'hsl(var(--accent))', borderWidth: '1.5px', borderColor: 'hsl(var(--accent))' };
+                  if (isRestDay) return { background: 'rgba(14,165,233,0.08)', borderColor: 'rgba(14,165,233,0.30)', borderWidth: '1px' };
                   if (isGraceDay) return { background: `${tierColor}0D`, borderColor: `${tierColor}30`, borderWidth: '1px' };
                   return { background: 'hsl(var(--card))', borderColor: 'hsl(var(--border))' };
                 };
@@ -384,7 +392,9 @@ export default function Calendar() {
                     >
                       {day}
                     </span>
-                    {isGraceDay ? (
+                    {isRestDay ? (
+                      <span className="text-[11px] h-4 flex items-center justify-center" title="Rest day: your streak kept going" aria-label="Rest day">🌿</span>
+                    ) : isGraceDay ? (
                       <Shield
                         title="Grace Day used — your streak was protected"
                         style={{
@@ -462,6 +472,25 @@ export default function Calendar() {
                 </Button>
               )}
             </div>
+
+            {/* Rest & Reflect: today or earlier, any day. A day with reading already counts. */}
+            {selectedDay && selectedDay <= todayKey && (selectedDayLogs.length === 0 || selectedIsRest) && (
+              <div className="rounded-xl px-3.5 py-3" style={{ background: 'rgba(14,165,233,0.08)', border: '1px solid rgba(14,165,233,0.25)' }} data-calendar-rest>
+                <p className="text-sm font-semibold text-foreground">{selectedIsRest ? 'Rest day 🌿' : 'Took a rest day?'}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {selectedIsRest ? 'This day counts toward your streak. No grace day used.' : 'Mark it to keep your streak going without using a grace day.'}
+                </p>
+                <Button
+                  onClick={() => setRestDay(selectedDay, !selectedIsRest)}
+                  variant="outline"
+                  size="sm"
+                  className="w-full mt-2.5"
+                  disabled={isSavingRest}
+                >
+                  {isSavingRest ? 'Saving…' : selectedIsRest ? 'Remove Rest Day' : 'Mark as Rest Day 🌿'}
+                </Button>
+              </div>
+            )}
 
             {showAddForm && (
               <motion.div

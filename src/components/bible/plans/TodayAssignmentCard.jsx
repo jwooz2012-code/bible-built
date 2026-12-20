@@ -288,7 +288,7 @@ function ProgressPlanCard({
       {isRestToday && !isViewingAhead && !isPlanComplete && (
         <div className="mb-4 rounded-xl px-3.5 py-3" style={{ background: 'color-mix(in srgb, hsl(199 70% 45%) 8%, transparent)' }}>
           <p className="text-sm font-semibold text-foreground">Today is a rest day in your plan 🌿</p>
-          <RestDayCheck todayKey={todayKey} className="mt-2.5" />
+          <RestDayCheck todayKey={todayKey} readToday={allTimeLogs.some((l) => l.dateKey === todayKey)} className="mt-2.5" />
         </div>
       )}
 
