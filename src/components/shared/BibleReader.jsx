@@ -523,7 +523,10 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
     fontPx: FONT_SIZE_PX[fontSizeIdx],
     blocked: isLoading || !!loadError || selectedVerses.length > 0 || !!noteEditor,
     contentKey: `${book.index}:${chapter}:${verses.length}:${fontSizeIdx}`,
+    itemsRef: verseRefs,
   });
+  // Follow-along marker, only while auto-scroll is on (audio keeps its own highlight).
+  const followIdx = autoScroll.active && !isPlaying ? autoScroll.focusIdx : -1;
   const { stop: stopAutoScroll, pause: pauseAutoScroll, endedCount } = autoScroll;
   // Whichever was chosen last wins: starting auto-scroll stops audio (audio moves the page itself).
   const toggleAutoScroll = () => {
@@ -655,10 +658,13 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
                   onClick={() => toggleVerse(verse.number)}
                   data-verse={verse.number}
                   data-selected={isSelected || undefined}
-                  className={`${fontSize} font-serif leading-[1.7] mb-3 rounded-md px-2 -mx-2 transition-colors duration-300 ${
+                  data-follow={followIdx === idx || undefined}
+                  className={`${fontSize} font-serif leading-[1.7] mb-3 rounded-md px-2 -mx-2 transition-[color,background-color,opacity] duration-300 ${
                     isPlaying && idx === currentVerse
                       ? 'text-foreground bg-primary/10'
-                      : 'text-foreground/90'
+                      : followIdx === idx
+                        ? "text-foreground relative before:content-[''] before:absolute before:-left-1.5 before:top-2 before:bottom-2 before:w-[3px] before:rounded-full before:bg-primary"
+                        : followIdx >= 0 ? 'text-foreground/90 opacity-[0.62]' : 'text-foreground/90'
                   } ${isSelected ? 'underline decoration-dotted decoration-2 underline-offset-[6px] decoration-primary' : ''} ${canMark ? 'cursor-pointer' : ''}`}
                   style={color ? { backgroundColor: color.bg } : undefined}
                 >
@@ -684,7 +690,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
       {/* ── Auto-scroll controls ── */}
       <div className="relative h-0 shrink-0">
         <AnimatePresence>
-          {autoScroll.active && selectedVerses.length === 0 && (
+          {autoScroll.active && autoScroll.controlsShown && selectedVerses.length === 0 && (
             <div className="absolute bottom-3 inset-x-0 flex flex-col items-center gap-2 pointer-events-none">
             <AnimatePresence>
               {autoScroll.showTip && (
@@ -695,7 +701,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
                   className="text-xs font-medium text-background bg-foreground/85 rounded-full px-3 py-1.5 shadow"
                   data-autoscroll-tip
                 >
-                  Touch the page anytime to pause
+                  Tap the page to pause
                 </motion.p>
               )}
             </AnimatePresence>

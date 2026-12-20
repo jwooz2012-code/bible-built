@@ -3,8 +3,13 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 // Hands-free scrolling for the Bible reader.
 // - Speeds are tuned to the text size, so a bigger font scrolls a little faster
 //   and the reading pace stays about the same.
-// - A finger on the text (or a mouse wheel) holds it; it picks back up shortly
+// - The controls show briefly, then fade so only the text is on screen.
+// - A quick tap on the page pauses it and brings the controls back (that tap
+//   doesn't select a verse). Once paused, taps work as usual.
+// - Dragging the page (or a mouse wheel) just holds it; it picks back up shortly
 //   after they let go, from wherever they left the page.
+// - A follow-along marker tracks the verse crossing the reading line, about a
+//   third of the way down. It only reads positions on scroll; nothing is saved.
 // - `blocked` pauses it while something else needs the screen (verse actions, notes).
 // - It stops by itself at the end of the chapter.
 // - While it runs it asks the phone to keep the screen on, where that's allowed.
@@ -17,6 +22,9 @@ const BASE_FONT_PX = 22;
 
 const TIP_KEY = 'bb_autoscroll_tip_seen';
 const TIP_MS = 4000;
+const CONTROLS_MS = 2500;
+const READING_LINE = 0.33; // fraction of the screen height
+const TAP_MAX_MOVE = 10;   // px a finger can move and still count as a tap
 
 function loadSpeedIdx() {
   try {
@@ -30,16 +38,41 @@ function loadSpeedIdx() {
 
 const isAtEnd = (el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
 
+// The verse crossing the reading line. Near the top the line starts at the top
+// edge, and near the end it slides to the bottom, so the first and last verses
+// each get their turn even though they never reach the middle of the screen.
+function verseAtReadingLine(el, items) {
+  const h = el.clientHeight;
+  const remaining = el.scrollHeight - h - el.scrollTop;
+  const offset = Math.min(h - 1, Math.min(el.scrollTop, h * READING_LINE) + Math.max(0, h * (1 - READING_LINE) - remaining));
+  const line = el.getBoundingClientRect().top + offset;
+  // Binary search: the last verse whose top is at or above the line.
+  let lo = 0;
+  let hi = items.length - 1;
+  let found = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const node = items[mid];
+    if (!node) { hi = mid - 1; continue; }
+    if (node.getBoundingClientRect().top <= line) { found = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  return found === -1 ? 0 : found;
+}
+
 // contentKey: changes whenever the page content changes (chapter, text size), so
 // the hook can re-check whether there's anything to scroll.
-export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = false, contentKey = '' } = {}) {
+// itemsRef: ref to the array of verse elements, in order, for the follow-along marker.
+export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = false, contentKey = '', itemsRef = null } = {}) {
   const [active, setActive] = useState(false);   // auto-scroll is switched on
   const [paused, setPaused] = useState(false);   // they tapped pause
   const [speedIdx, setSpeedIdx] = useState(loadSpeedIdx);
   const [holding, setHolding] = useState(false); // finger on the page, or just let go
   const [canScroll, setCanScroll] = useState(false); // false when the chapter fits on screen
   const [endedCount, setEndedCount] = useState(0); // bumps each time it reaches the chapter's end
-  const [showTip, setShowTip] = useState(false);   // first-use "touch to pause" tip
+  const [showTip, setShowTip] = useState(false);   // first-use "tap to pause" tip
+  const [controlsShown, setControlsShown] = useState(false);
+  const [pokedAt, setPokedAt] = useState(0);       // restarts the controls' fade timer
+  const [focusIdx, setFocusIdx] = useState(-1);    // follow-along verse, -1 when off
 
   const running = active && !paused && !blocked && !holding;
 
@@ -76,32 +109,89 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
     return () => cancelAnimationFrame(raf);
   }, [running, containerRef]);
 
-  // Touch or wheel holds it; it resumes a moment after they stop.
+  // Dragging or the wheel holds it; it resumes a moment after they stop.
+  // A tap (a click that wasn't a drag) while it runs pauses it and shows the controls.
+  const runningRef = useRef(false);
+  runningRef.current = active && !paused && !blocked;
   useEffect(() => {
     const el = containerRef.current;
     if (!active || !el) return undefined;
-    const hold = () => {
+    let startX = 0;
+    let startY = 0;
+    let moved = false;
+    const hold = (e) => {
+      const t = e.touches?.[0];
+      if (t) { startX = t.clientX; startY = t.clientY; }
+      moved = false;
       clearTimeout(resumeTimer.current);
       setHolding(true);
     };
+    const move = (e) => {
+      const t = e.touches?.[0];
+      if (t && Math.hypot(t.clientX - startX, t.clientY - startY) > TAP_MAX_MOVE) moved = true;
+    };
     const release = () => {
       clearTimeout(resumeTimer.current);
+      // A tap lets go right away (the click below pauses it); a drag waits a moment.
+      resumeTimer.current = setTimeout(() => setHolding(false), moved ? RESUME_AFTER_MS : 0);
+    };
+    const wheel = () => {
+      clearTimeout(resumeTimer.current);
+      setHolding(true);
       resumeTimer.current = setTimeout(() => setHolding(false), RESUME_AFTER_MS);
     };
-    const wheel = () => { hold(); release(); };
+    // Capture phase, so the tap never reaches the verse underneath.
+    const click = (e) => {
+      if (!runningRef.current) return;
+      e.stopPropagation();
+      e.preventDefault();
+      setPaused(true);
+    };
     el.addEventListener('touchstart', hold, { passive: true });
+    el.addEventListener('touchmove', move, { passive: true });
     el.addEventListener('touchend', release, { passive: true });
     el.addEventListener('touchcancel', release, { passive: true });
     el.addEventListener('wheel', wheel, { passive: true });
+    el.addEventListener('click', click, true);
     return () => {
       el.removeEventListener('touchstart', hold);
+      el.removeEventListener('touchmove', move);
       el.removeEventListener('touchend', release);
       el.removeEventListener('touchcancel', release);
       el.removeEventListener('wheel', wheel);
+      el.removeEventListener('click', click, true);
       clearTimeout(resumeTimer.current);
       setHolding(false);
     };
   }, [active, containerRef]);
+
+  // Controls: shown when it starts, when paused, and after any adjustment;
+  // they fade a moment after it's running again (longer while the first-use tip shows).
+  const tipRef = useRef(false);
+  tipRef.current = showTip;
+  useEffect(() => {
+    if (!active) { setControlsShown(false); return undefined; }
+    setControlsShown(true);
+    if (paused) return undefined;
+    const t = setTimeout(() => setControlsShown(false), tipRef.current ? TIP_MS : CONTROLS_MS);
+    return () => clearTimeout(t);
+  }, [active, paused, pokedAt]);
+
+  // Follow-along marker: re-checked on scroll (ours or theirs), at most once a frame.
+  useEffect(() => {
+    const el = containerRef.current;
+    const items = itemsRef?.current;
+    if (!active || !el || !items) { setFocusIdx(-1); return undefined; }
+    let raf = 0;
+    const update = () => { raf = 0; setFocusIdx(verseAtReadingLine(el, items)); };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    update();
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [active, containerRef, itemsRef, contentKey]);
 
   // Keep the screen on while it scrolls (quietly skipped where not supported).
   useEffect(() => {
@@ -164,9 +254,10 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
   }, []);
 
   const pause = useCallback(() => setPaused(true), []);
-  const togglePause = useCallback(() => setPaused((p) => !p), []);
+  const togglePause = useCallback(() => { setPaused((p) => !p); setPokedAt(Date.now()); }, []);
 
   const changeSpeed = useCallback((step) => {
+    setPokedAt(Date.now());
     setSpeedIdx((i) => {
       const next = Math.min(Math.max(i + step, 0), AUTO_SCROLL_SPEEDS.length - 1);
       try { localStorage.setItem(SPEED_KEY, String(next)); } catch { /* private mode */ }
@@ -174,5 +265,5 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
     });
   }, []);
 
-  return { active, paused, running, speedIdx, canScroll, endedCount, showTip, start, stop, pause, togglePause, changeSpeed };
+  return { active, paused, running, speedIdx, canScroll, endedCount, showTip, controlsShown, focusIdx, start, stop, pause, togglePause, changeSpeed };
 }
