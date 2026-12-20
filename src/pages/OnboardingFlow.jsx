@@ -14,6 +14,9 @@ import DisplayNameScreen from '@/components/onboarding/DisplayNameScreen';
 import ExperienceTypeScreen from '@/components/onboarding/ExperienceTypeScreen';
 import TourOfferScreen from '@/components/onboarding/TourOfferScreen';
 import { getStarterPlans } from '@/components/onboarding/starterPlans';
+import { useQueryClient } from '@tanstack/react-query';
+import { startFamilyFoundationsPlan } from '@/components/bible/plans/startFamilyFoundationsPlan';
+import { isFamilyFoundationsPlan } from '@/components/bible/plans/familyFoundations2027';
 
 const STEPS = ['welcome', 'name', 'reading_style', 'tour_offer'];
 
@@ -45,6 +48,7 @@ export default function OnboardingFlow() {
   const { triggerCelebration } = useCelebration();
   const { data: existingPlan } = useReadingPlan(user?.id);
   const { mutateAsync: upsertPlan } = useUpsertReadingPlan();
+  const queryClient = useQueryClient();
 
   const [step, setStep] = useState(0);
   const [responses, setResponses] = useState({ displayName: '', experienceType: '', planId: '' });
@@ -76,7 +80,19 @@ export default function OnboardingFlow() {
     triggerHaptic();
 
     // Restarting setup with the same plan must not reset its progress.
-    if (selectedPlan && user?.id && existingPlan?.scope !== selectedPlan.scope) {
+    if (selectedPlan?.kind === 'family_foundations') {
+      if (user?.id && !isFamilyFoundationsPlan(existingPlan)) {
+        try {
+          await startFamilyFoundationsPlan({ userId: user.id, existingPlan });
+          localStorage.setItem('bb_plan_prompt_seen', 'true');
+          queryClient.invalidateQueries({ queryKey: ['readingPlan', user.id] });
+          queryClient.invalidateQueries({ queryKey: ['planDays'] });
+        } catch (error) {
+          console.error('[onboarding] Failed to start plan:', error);
+          toast.error("Couldn't start your plan. Tap Explore Reading Plans on Home to try again.");
+        }
+      }
+    } else if (selectedPlan && user?.id && existingPlan?.scope !== selectedPlan.scope) {
       try {
         await upsertPlan({
           existingPlan,
