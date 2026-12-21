@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, startTransition } fro
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, BookOpen, CheckSquare, ChevronRight, Zap } from 'lucide-react';
+import { ArrowLeft, BookOpen, CheckSquare, Zap } from 'lucide-react';
 import { triggerHaptic } from '@/components/utils/haptics';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { toast } from 'sonner';
@@ -40,7 +40,6 @@ import PlanPreviewSheet from '@/components/bible/plans/PlanPreviewSheet';
 import { runValidation } from '@/components/bible/plans/validatePlans';
 import BibleReader from '@/components/shared/BibleReader';
 import ReadingHowTo from '@/components/home/ReadingHowTo';
-import { getPickUpTarget } from '@/components/home/pickUp';
 import TourPromptCard from '@/components/home/TourPromptCard';
 import NewPlansCard from '@/components/home/NewPlansCard';
 import { THEMED_PLANS_DROP } from '@/components/bible/plans/newThemes';
@@ -339,8 +338,6 @@ export default function Home() {
     () => (readerState && !readerState.planChapters ? getCurrentPlanChapters({ plan, customDays: customPlanDays, logs: allTimeLogs }) : undefined),
     [readerState, plan, customPlanDays, allTimeLogs]
   );
-  // "Pick up where you left off": re-checked when reading history changes or the reader closes.
-  const pickUp = useMemo(() => getPickUpTarget(allTimeLogs), [allTimeLogs, readerState]); // readerState: re-check after the reader closes
   const openReader = useCallback((book, chapter, planChapters) => {
     if (!book || !userId) return;
     triggerHaptic('light');
@@ -665,39 +662,9 @@ export default function Home() {
             {showBookToggle && <BookViewToggle view={bookView} onChange={(v) => { setBookView(v); if (showYearTip) dismissYearTip(); }} year={currentYear} />}
             {showYearTip && <YearViewTip year={currentYear} onDismiss={dismissYearTip} />}
 
-            {(recentBooks.length > 0 || pickUp) && (
+            {recentBooks.length > 0 && (
               <div className="mb-6">
                 <h2 className="text-lg font-semibold text-foreground mb-3">Continue Reading</h2>
-                {pickUp && (
-                  <motion.button
-                    onClick={() => openReader(pickUp.book, pickUp.chapter)}
-                    whileTap={{ scale: 0.98 }}
-                    className="w-full mb-2 flex items-center gap-3 rounded-2xl border px-3.5 py-3 text-left"
-                    style={{
-                      background: 'color-mix(in srgb, rgb(34,197,94) 7%, hsl(var(--card)) 93%)',
-                      borderColor: 'color-mix(in srgb, rgb(34,197,94) 22%, hsl(var(--border)) 78%)',
-                    }}
-                    aria-label={`Read ${pickUp.book.name} ${pickUp.chapter}${pickUp.verse ? `, from verse ${pickUp.verse}` : ''}`}
-                    data-pick-up
-                  >
-                    <span className="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center" style={{ background: 'rgba(34,197,94,0.15)' }}>
-                      <BookOpen className="w-4 h-4" style={{ color: '#16A34A' }} />
-                    </span>
-                    <span className="flex-1 min-w-0">
-                      <span className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                        {pickUp.verse ? 'Pick up where you left off' : 'Up next'}
-                      </span>
-                      <span className="block text-base font-semibold text-foreground truncate">
-                        {pickUp.book.name} {pickUp.chapter}
-                        {pickUp.verse && <span className="font-normal text-muted-foreground"> · verse {pickUp.verse}</span>}
-                      </span>
-                    </span>
-                    <span className="shrink-0 flex items-center gap-0.5 rounded-full px-3 py-1.5 text-sm font-semibold text-white" style={{ background: 'linear-gradient(135deg, #16A34A, #22C55E)' }}>
-                      Read
-                      <ChevronRight className="w-4 h-4 -mr-1" />
-                    </span>
-                  </motion.button>
-                )}
                 <div className="grid grid-cols-2 gap-2">
                   {recentBooks.slice(0, 2).map((book) => {
                     const stats = getBookStats(book);

@@ -13,9 +13,11 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 // - `blocked` pauses it while something else needs the screen (verse actions, notes).
 // - It also estimates the time left in the chapter at the current speed.
 // - It stops by itself at the end of the chapter.
-// - A quick flick up starts it: the page glides as usual, and once the glide slows to
-//   reading speed, auto-scroll takes over from there. Slow drags, scrolling back up and
-//   taps don't. The first time, a note explains it and offers to turn it off (per device).
+// - A quick flick up starts it without losing your place: the flick's glide is stopped,
+//   the page settles back to where it was when the finger touched down, and auto-scroll
+//   eases in from there. Slow drags, scrolling back up and taps don't start it. The first
+//   time, a note explains it and offers to turn it off (per device).
+// - Every start and resume eases up to speed over a moment instead of lurching.
 // - While it runs it asks the phone to keep the screen on, where that's allowed.
 
 export const AUTO_SCROLL_SPEEDS = [12, 17, 23, 31, 42]; // px/sec at the default 22px text
@@ -33,7 +35,8 @@ const FLICK_TIP_KEY = 'bb_autoscroll_flick_tip_seen';
 const FLICK_MAX_MS = 300;    // a flick is a short touch...
 const FLICK_MIN_PX = 40;     // ...that travels up at least this far...
 const FLICK_MIN_SPEED = 0.6; // ...at least this fast (px per ms)
-const GLIDE_MAX_MS = 3000;   // stop waiting for the glide to slow after this long
+const SETTLE_MS = 240;      // after a flick, the page settles back to where the finger touched down
+const RAMP_MS = 800;        // starts and resumes ease up to full speed over this long
 const TAP_MAX_MOVE = 10;   // px a finger can move and still count as a tap
 
 function loadSpeedIdx() {
@@ -117,6 +120,7 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
     const step = 1 / Math.max(1, window.devicePixelRatio || 1);
     let raf = 0;
     let last = 0;
+    let began = 0;
     let pos = el.scrollTop;
     let lastSet = el.scrollTop;
     const setShift = (px) => {
@@ -126,7 +130,9 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
       if (last) {
         if (Math.abs(el.scrollTop - lastSet) > 1) pos = el.scrollTop; // they scrolled
         const dt = Math.min(now - last, 100) / 1000; // ignore long gaps (tab hidden, etc.)
-        pos += speedRef.current * dt;
+        // Ease in: smoothstep from 0 to full speed over RAMP_MS.
+        const k = Math.min(1, (now - began) / RAMP_MS);
+        pos += speedRef.current * k * k * (3 - 2 * k) * dt;
         const whole = Math.floor(pos);
         if (whole > el.scrollTop) el.scrollTop = whole;
         lastSet = el.scrollTop;
@@ -138,6 +144,7 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
           return;
         }
       }
+      if (!began) began = now;
       last = now;
       raf = requestAnimationFrame(tick);
     };
@@ -309,22 +316,27 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
     setFlickTip(false);
   }, []);
 
-  // Flick to start: watch for a quick flick up while it's off, let the page glide,
-  // and take over once the glide has slowed to reading speed.
+  // Flick to start: a quick flick up while it's off. The flick's glide is stopped and the
+  // page settles back to where it was when the finger touched down, then auto-scroll eases
+  // in from there, so a flick never carries the reader away from the verse they were on.
   useEffect(() => {
     const el = containerRef.current;
     if (!flick || !flickOn || active || blocked || !canScroll || !el) return undefined;
     let startY = 0;
     let startX = 0;
     let startT = 0;
+    let startTop = 0;
     let multi = false;
     let raf = 0;
-    const cancelGlide = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; } };
+    const release = () => {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      el.style.overflowY = '';
+    };
     const down = (e) => {
-      cancelGlide(); // a new touch stops waiting on the last glide
+      release(); // a new touch takes over from any settle in progress
       multi = e.touches.length > 1;
       const t = e.touches[0];
-      startX = t.clientX; startY = t.clientY; startT = performance.now();
+      startX = t.clientX; startY = t.clientY; startT = performance.now(); startTop = el.scrollTop;
     };
     const up = (e) => {
       if (multi || e.touches.length) return;
@@ -334,27 +346,25 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
       const dx = Math.abs(t.clientX - startX);
       if (dt > FLICK_MAX_MS || dy < FLICK_MIN_PX || dx > dy * 0.6 || dy / Math.max(dt, 1) < FLICK_MIN_SPEED) return;
       if (isAtEnd(el)) return;
-      // Follow the glide; hand over when it slows to reading speed (or stops).
-      let lastTop = el.scrollTop;
-      let lastT = performance.now();
-      const began = lastT;
-      let slow = 0;
-      const watch = (now) => {
+      // Stop the glide (no scrolling while overflow is hidden), then ease back to the start.
+      el.style.overflowY = 'hidden';
+      const from = el.scrollTop;
+      const to = startTop;
+      const t0 = performance.now();
+      const settle = (now) => {
+        const k = Math.min(1, (now - t0) / SETTLE_MS);
+        el.scrollTop = from + (to - from) * (1 - (1 - k) ** 3);
+        if (k < 1) { raf = requestAnimationFrame(settle); return; }
         raf = 0;
-        const v = ((el.scrollTop - lastTop) / Math.max(now - lastT, 1)) * 1000; // px/s
-        lastTop = el.scrollTop;
-        lastT = now;
-        if (isAtEnd(el)) return;
-        slow = v <= speedRef.current * 1.25 ? slow + 1 : 0;
-        if (slow >= 2 || now - began > GLIDE_MAX_MS) { startRef.current?.({ keepPosition: true, byFlick: true }); return; }
-        raf = requestAnimationFrame(watch);
+        el.style.overflowY = '';
+        startRef.current?.({ keepPosition: true, byFlick: true });
       };
-      raf = requestAnimationFrame(watch);
+      raf = requestAnimationFrame(settle);
     };
     el.addEventListener('touchstart', down, { passive: true });
     el.addEventListener('touchend', up, { passive: true });
     return () => {
-      cancelGlide();
+      release();
       el.removeEventListener('touchstart', down);
       el.removeEventListener('touchend', up);
     };
