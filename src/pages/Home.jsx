@@ -226,7 +226,7 @@ export default function Home() {
   });
   const { data: challengeAttempts = [] } = useChallengeAttempts(userId);
 
-  const currentStreak = useStreakWithGrace(allTimeLogs, userId).currentStreak;
+  const { currentStreak, graceCoveredDates } = useStreakWithGrace(allTimeLogs, userId);
   // Checked Rest & Reflect days count toward the streak (and the longest streak).
   const restDays = restDaysOf(user);
   const restKey = restDays.join(',');
@@ -605,7 +605,7 @@ export default function Home() {
               </div>
             )}
 
-            <WeekView logs={allTimeLogs} tierColor={getTier(currentStreak).color} />
+            <WeekView logs={allTimeLogs} tierColor={getTier(currentStreak).color} restDays={restDays} graceDays={graceCoveredDates} />
 
             <ChristmasCountdown />
 
