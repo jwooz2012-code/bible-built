@@ -13,6 +13,9 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 // - `blocked` pauses it while something else needs the screen (verse actions, notes).
 // - It also estimates the time left in the chapter at the current speed.
 // - It stops by itself at the end of the chapter.
+// - A quick flick up starts it: the page glides as usual, and once the glide slows to
+//   reading speed, auto-scroll takes over from there. Slow drags, scrolling back up and
+//   taps don't. The first time, a note explains it and offers to turn it off (per device).
 // - While it runs it asks the phone to keep the screen on, where that's allowed.
 
 export const AUTO_SCROLL_SPEEDS = [12, 17, 23, 31, 42]; // px/sec at the default 22px text
@@ -25,6 +28,12 @@ const TIP_KEY = 'bb_autoscroll_tip_seen';
 const TIP_MS = 4000;
 const CONTROLS_MS = 2500;
 const READING_LINE = 0.33; // fraction of the screen height
+const FLICK_KEY = 'bb_autoscroll_flick';           // 'off' when they turned flick-to-start off
+const FLICK_TIP_KEY = 'bb_autoscroll_flick_tip_seen';
+const FLICK_MAX_MS = 300;    // a flick is a short touch...
+const FLICK_MIN_PX = 40;     // ...that travels up at least this far...
+const FLICK_MIN_SPEED = 0.6; // ...at least this fast (px per ms)
+const GLIDE_MAX_MS = 3000;   // stop waiting for the glide to slow after this long
 const TAP_MAX_MOVE = 10;   // px a finger can move and still count as a tap
 
 function loadSpeedIdx() {
@@ -66,7 +75,8 @@ function verseAtReadingLine(el, items, insets) {
 // the hook can re-check whether there's anything to scroll.
 // itemsRef: ref to the array of verse elements, in order, for the follow-along marker.
 // insets: { top, bottom } px of bars laid over the text, so the reading line sits in the readable area.
-export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = false, contentKey = '', itemsRef = null, insets = null } = {}) {
+// flick: allow flick-to-start (off in the onboarding demo).
+export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = false, contentKey = '', itemsRef = null, insets = null, flick = true } = {}) {
   const [active, setActive] = useState(false);   // auto-scroll is switched on
   const [paused, setPaused] = useState(false);   // they tapped pause
   const [speedIdx, setSpeedIdx] = useState(loadSpeedIdx);
@@ -81,11 +91,16 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
   const [controlsShown, setControlsShown] = useState(false);
   const [pokedAt, setPokedAt] = useState(0);       // restarts the controls' fade timer
   const [focusIdx, setFocusIdx] = useState(-1);    // follow-along verse, -1 when off
+  const [flickOn, setFlickOn] = useState(() => {
+    try { return localStorage.getItem(FLICK_KEY) !== 'off'; } catch { return true; }
+  });
+  const [flickTip, setFlickTip] = useState(false);  // first flick-start: "Flicked into auto-scroll" 
   const [minutesLeft, setMinutesLeft] = useState(null); // whole minutes to the end; 0 = under a minute
 
   const running = active && !paused && !blocked && !holding;
 
   const resumeTimer = useRef(null);
+  const startRef = useRef(null); // latest start(), for the flick watcher
   const speedRef = useRef(0);
   speedRef.current = AUTO_SCROLL_SPEEDS[speedIdx] * (fontPx / BASE_FONT_PX);
 
@@ -194,7 +209,7 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
   // Controls: shown when it starts, when paused, and after any adjustment;
   // they fade a moment after it's running again (longer while the first-use tip shows).
   const tipRef = useRef(false);
-  tipRef.current = showTip;
+  tipRef.current = showTip || flickTip;
   useEffect(() => {
     if (!active) { setControlsShown(false); return undefined; }
     setControlsShown(true);
@@ -258,33 +273,97 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
     return () => ro.disconnect();
   }, [containerRef, contentKey]);
 
-  // The first-use tip shows once per device, for a few seconds.
+  // The first-use tips show once per device, for a few seconds.
   useEffect(() => {
-    if (!showTip) return undefined;
-    const t = setTimeout(() => setShowTip(false), TIP_MS);
+    if (!showTip && !flickTip) return undefined;
+    const t = setTimeout(() => { setShowTip(false); setFlickTip(false); }, TIP_MS);
     return () => clearTimeout(t);
-  }, [showTip]);
+  }, [showTip, flickTip]);
 
   // keepPosition: start from wherever the page is (e.g. "Scroll from here"), even
   // at the very end. Otherwise, already at the bottom means start again from the top.
-  const start = useCallback(({ keepPosition = false } = {}) => {
+  const start = useCallback(({ keepPosition = false, byFlick = false } = {}) => {
     const el = containerRef.current;
     if (el && !keepPosition && isAtEnd(el)) el.scrollTop = 0;
     setPaused(false);
     setActive(true);
     setIsNew(false);
     try {
-      if (!localStorage.getItem(TIP_KEY)) {
+      // The first flick-start explains itself (and covers "tap to pause" too).
+      if (byFlick && !localStorage.getItem(FLICK_TIP_KEY)) {
+        localStorage.setItem(FLICK_TIP_KEY, '1');
+        localStorage.setItem(TIP_KEY, '1');
+        setFlickTip(true);
+      } else if (!localStorage.getItem(TIP_KEY)) {
         localStorage.setItem(TIP_KEY, '1');
         setShowTip(true);
       }
     } catch { /* private mode: skip the tip */ }
   }, [containerRef]);
+  startRef.current = start;
 
   const stop = useCallback(() => {
     setActive(false);
     setPaused(false);
     setShowTip(false);
+    setFlickTip(false);
+  }, []);
+
+  // Flick to start: watch for a quick flick up while it's off, let the page glide,
+  // and take over once the glide has slowed to reading speed.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!flick || !flickOn || active || blocked || !canScroll || !el) return undefined;
+    let startY = 0;
+    let startX = 0;
+    let startT = 0;
+    let multi = false;
+    let raf = 0;
+    const cancelGlide = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; } };
+    const down = (e) => {
+      cancelGlide(); // a new touch stops waiting on the last glide
+      multi = e.touches.length > 1;
+      const t = e.touches[0];
+      startX = t.clientX; startY = t.clientY; startT = performance.now();
+    };
+    const up = (e) => {
+      if (multi || e.touches.length) return;
+      const t = e.changedTouches[0];
+      const dt = performance.now() - startT;
+      const dy = startY - t.clientY; // positive = finger moved up (reading forward)
+      const dx = Math.abs(t.clientX - startX);
+      if (dt > FLICK_MAX_MS || dy < FLICK_MIN_PX || dx > dy * 0.6 || dy / Math.max(dt, 1) < FLICK_MIN_SPEED) return;
+      if (isAtEnd(el)) return;
+      // Follow the glide; hand over when it slows to reading speed (or stops).
+      let lastTop = el.scrollTop;
+      let lastT = performance.now();
+      const began = lastT;
+      let slow = 0;
+      const watch = (now) => {
+        raf = 0;
+        const v = ((el.scrollTop - lastTop) / Math.max(now - lastT, 1)) * 1000; // px/s
+        lastTop = el.scrollTop;
+        lastT = now;
+        if (isAtEnd(el)) return;
+        slow = v <= speedRef.current * 1.25 ? slow + 1 : 0;
+        if (slow >= 2 || now - began > GLIDE_MAX_MS) { startRef.current?.({ keepPosition: true, byFlick: true }); return; }
+        raf = requestAnimationFrame(watch);
+      };
+      raf = requestAnimationFrame(watch);
+    };
+    el.addEventListener('touchstart', down, { passive: true });
+    el.addEventListener('touchend', up, { passive: true });
+    return () => {
+      cancelGlide();
+      el.removeEventListener('touchstart', down);
+      el.removeEventListener('touchend', up);
+    };
+  }, [flick, flickOn, active, blocked, canScroll, containerRef]);
+
+  const disableFlick = useCallback(() => {
+    setFlickOn(false);
+    setFlickTip(false);
+    try { localStorage.setItem(FLICK_KEY, 'off'); } catch { /* private mode: off for now */ }
   }, []);
 
   const togglePause = useCallback(() => { setPaused((p) => !p); setPokedAt(Date.now()); }, []);
@@ -298,5 +377,5 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
     });
   }, []);
 
-  return { active, paused, running, speedIdx, canScroll, endedCount, showTip, controlsShown, focusIdx, minutesLeft, isNew, start, stop, togglePause, changeSpeed };
+  return { active, paused, running, speedIdx, canScroll, endedCount, showTip, controlsShown, focusIdx, minutesLeft, isNew, flickTip, disableFlick, start, stop, togglePause, changeSpeed };
 }
