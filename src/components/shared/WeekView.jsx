@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
+import { Shield } from 'lucide-react';
 
 function useIsDark() {
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
@@ -15,7 +16,9 @@ function useIsDark() {
   return dark;
 }
 
-export default function WeekView({ logs = [], tierColor }) {
+// restDays / graceDays: date keys to mark with the same symbols as the Calendar
+// (a leaf for a Rest & Reflect day, a shield for a grace day).
+export default function WeekView({ logs = [], tierColor, restDays = [], graceDays = [] }) {
   const navigate = useNavigate();
   const isDark = useIsDark();
   const { energyMode } = useTheme();
@@ -38,6 +41,8 @@ export default function WeekView({ logs = [], tierColor }) {
   }, {});
 
   const todayKey = getDateKey(today);
+  const restSet = new Set(restDays);
+  const graceSet = new Set(graceDays || []);
 
 
 
@@ -58,6 +63,13 @@ export default function WeekView({ logs = [], tierColor }) {
             const count = logsGrouped[dateKey] || 0;
             const isToday = todayKey === dateKey;
             const hasActivity = count > 0;
+            const isRestDay = !hasActivity && restSet.has(dateKey);
+            const isGraceDay = !hasActivity && !isRestDay && graceSet.has(dateKey);
+            // Same tints as the Calendar, and not faded like an empty day.
+            const markTint = isToday ? null
+              : isRestDay ? { background: 'rgba(14,165,233,0.08)', borderColor: 'rgba(14,165,233,0.30)', opacity: 1 }
+              : isGraceDay ? { background: `${tierColor || '#F97316'}0D`, borderColor: `${tierColor || '#F97316'}30`, opacity: 1 }
+              : null;
 
             return (
               <motion.button
@@ -80,6 +92,7 @@ export default function WeekView({ logs = [], tierColor }) {
                   borderWidth: isToday ? '2px' : hasActivity ? '1.5px' : '1px',
                   boxShadow: isToday ? '0 0 0 1px hsla(var(--primary)/0.2)' : hasActivity ? 'inset 0 0 8px hsla(var(--primary)/0.1)' : 'none',
                   opacity: (!isToday && !hasActivity) ? 0.45 : 1,
+                  ...markTint,
                 } : {
                   minHeight: 54,
                   background: isToday
@@ -93,6 +106,7 @@ export default function WeekView({ logs = [], tierColor }) {
                     ? 'hsl(var(--accent))'
                     : isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)',
                   opacity: (!isToday && !hasActivity) ? 0.55 : 1,
+                  ...markTint,
                   ...(isToday ? {
                     background: tierColor
                       ? `${tierColor}22`
@@ -136,6 +150,13 @@ export default function WeekView({ logs = [], tierColor }) {
                         style={{ background: isToday ? (tierColor || '#10B981') : '#10B981' }}
                       />
                     </>
+                  ) : isRestDay ? (
+                    <span className="text-[11px] leading-none" title="Rest day: your streak kept going" aria-label="Rest day">🌿</span>
+                  ) : isGraceDay ? (
+                    <Shield
+                      aria-label="Grace day"
+                      style={{ width: 11, height: 11, fill: tierColor || '#F97316', stroke: tierColor || '#F97316', strokeWidth: 1.5, opacity: 0.6 }}
+                    />
                   ) : (
                     <div className="w-1.5 h-1.5" />
                   )}
