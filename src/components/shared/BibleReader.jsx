@@ -2,10 +2,10 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMe
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X, ChevronLeft, ChevronRight, Play, Pause,
-  BookOpen, StickyNote, ChevronsDown, Minus, Plus
+  BookOpen, StickyNote, ChevronsDown, Minus, Plus, RotateCcw
 } from 'lucide-react';
 import { fetchChapter, prefetchChapter } from '@/components/bible/utils/readerUtils';
-import { generateChapterId } from '@/components/bible/bibleData';
+import { generateChapterId, BIBLE_BOOKS } from '@/components/bible/bibleData';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
 import { base44 } from '@/api/base44Client';
 import { toast } from 'sonner';
@@ -115,6 +115,65 @@ async function copyText(text) {
   }
 }
 
+// Pick up where you left off: the verse at the top of the page, per chapter, on this
+// device only. Kept small (the most recent chapters) and forgotten after a while.
+// Cleared when the chapter is marked read, scrolled back to the top, or read to the end.
+const RESUME_KEY = 'bb_reader_resume';
+const RESUME_MAX = 30;
+const RESUME_TTL_MS = 60 * 24 * 60 * 60 * 1000;
+// A returning verse lands this far below the header (room for the "Picking up" note),
+// and the verse crossing a line just below that is the one saved, so the spot never drifts.
+const RESUME_LAND_PX = 56;
+const RESUME_LINE_PX = RESUME_LAND_PX + 8;
+
+function readResumeAll() {
+  try {
+    const all = JSON.parse(localStorage.getItem(RESUME_KEY) || '{}');
+    return all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+  } catch {
+    return {};
+  }
+}
+
+function getResumeVerse(chapterId) {
+  const entry = readResumeAll()[chapterId];
+  if (!entry || !Number.isInteger(entry.v) || entry.v < 2) return null;
+  if (!(Date.now() - entry.t < RESUME_TTL_MS)) return null;
+  return entry.v;
+}
+
+// verse < 2 removes the chapter's entry.
+function setResumeVerse(chapterId, verse) {
+  try {
+    const all = readResumeAll();
+    if (verse >= 2) all[chapterId] = { v: verse, t: Date.now() };
+    else if (chapterId in all) delete all[chapterId];
+    else return;
+    const now = Date.now();
+    const kept = Object.entries(all)
+      .filter(([, e]) => e && Number.isInteger(e.v) && now - e.t < RESUME_TTL_MS)
+      .sort((a, b) => b[1].t - a[1].t)
+      .slice(0, RESUME_MAX);
+    localStorage.setItem(RESUME_KEY, JSON.stringify(Object.fromEntries(kept)));
+  } catch {
+    // Private mode or full storage: just don't remember the spot.
+  }
+}
+
+// The last verse whose top is at or above a line (screen px). Verses are in order.
+function verseIndexAtLine(items, line) {
+  let lo = 0;
+  let hi = items.length - 1;
+  let found = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const node = items[mid];
+    if (!node) { hi = mid - 1; continue; }
+    if (node.getBoundingClientRect().top <= line) { found = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  return found;
+}
+
 /**
  * BibleReader — full-screen overlay reader (z-[55], below nav z-[60])
  *
@@ -127,14 +186,22 @@ async function copyText(text) {
  *   markChapterRead — optional: the page's shared save (useToggleChapterRead's markRead).
  *                 When given, the page's chapter tiles update at once, like tapping a tile.
  *   initialVerse — optional verse to scroll to when the reader opens
+ *   planChapters — optional [{ bookIndex, chapter, chapterId }] of the plan day being read,
+ *                 so "Up next" at the end of a chapter offers the plan's next chapter first
  *
  * Tapping verses selects them for highlighting, notes, or copying (private to the user).
  */
-export default function BibleReader({ book, chapter: initialChapter, userId, onClose, onMarkRead, markChapterRead, demoMode = false, initialVerse }) {
+export default function BibleReader({ book: initialBook, chapter: initialChapter, userId, onClose, onMarkRead, markChapterRead, demoMode = false, initialVerse, planChapters }) {
+  // The book can change inside the reader ("Up next" can go on to the next book).
+  const [book, setBook] = useState(initialBook);
   const [chapter, setChapter] = useState(initialChapter);
+  const chapterId = generateChapterId(book.index, chapter);
+  const chapterIdRef = useRef(chapterId);
+  chapterIdRef.current = chapterId;
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [verses, setVerses] = useState([]);
+  const [versesFor, setVersesFor] = useState(null); // chapter id the verses on screen belong to
   const [fontSizeIdx, setFontSizeIdx] = useState(loadFontSizeIdx);
   const [pageThemeIdx, setPageThemeIdx] = useState(loadPageThemeIdx);
   const { showDecor } = useHolidayDecor();
@@ -154,6 +221,11 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
   const [noteEditor, setNoteEditor] = useState(null); // { key, verse, endVerse, note, text }
   const noteKeyRef = useRef(null);
   const scrolledToInitialVerse = useRef(false);
+  const [upNext, setUpNext] = useState(false);          // the end-of-chapter "Up next" card
+  const [resumeNote, setResumeNote] = useState(null);   // verse number we picked up at
+  const pendingStartRef = useRef(false);                // start auto-scroll once the next chapter loads
+  const afterLoadForRef = useRef(null);                 // chapter the after-load step already ran for
+  const markedIdsRef = useRef(new Set());               // chapters marked read in this visit
 
   // Load chapter
   useEffect(() => {
@@ -163,9 +235,17 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
     setVerses([]);
     setSelected([]);
     setNoteEditor(null);
+    // Each chapter starts fresh: not marked yet, no card or note, from the top.
+    setIsMarked(false);
+    setIsMarkingRead(false);
+    setUpNext(false);
+    setResumeNote(null);
+    afterLoadForRef.current = null;
+    if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0;
 
+    const loadingId = generateChapterId(book.index, chapter);
     fetchChapter(book.index, chapter)
-      .then(v => { if (!cancelled) { setVerses(v); setIsLoading(false); } })
+      .then(v => { if (!cancelled) { setVerses(v); setVersesFor(loadingId); setIsLoading(false); } })
       .catch(err => { if (!cancelled) { setLoadError(err.message); setIsLoading(false); } });
 
     return () => { cancelled = true; };
@@ -180,12 +260,13 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
 
 
   // Opened from Highlights & Notes: bring that verse into view once.
+  const isInitialVerseChapter = !!initialVerse && chapter === initialChapter && book.index === initialBook.index;
   useEffect(() => {
-    if (isLoading || scrolledToInitialVerse.current || !initialVerse || chapter !== initialChapter) return;
+    if (isLoading || scrolledToInitialVerse.current || !isInitialVerseChapter) return;
     scrolledToInitialVerse.current = true;
     const el = verseRefs.current[initialVerse - 1];
     if (el) el.scrollIntoView({ block: 'center' });
-  }, [isLoading, initialVerse, chapter, initialChapter]);
+  }, [isLoading, initialVerse, isInitialVerseChapter]);
 
   const handlePrevChapter = useCallback(() => {
     if (chapter > 1) setChapter(c => c - 1);
@@ -195,12 +276,14 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
     if (chapter < book.chapters) setChapter(c => c + 1);
   }, [chapter, book.chapters]);
 
-  const handleMarkRead = useCallback(async () => {
-    if (isMarkingRead || isMarked) return;
-    if (!demoMode && !userId) return;
+  // Saves the chapter as read. Returns true once it's saved (or handed to the shared save).
+  const markChapter = useCallback(async () => {
+    if (isMarkingRead || isMarked) return false;
+    if (!demoMode && !userId) return false;
     setIsMarkingRead(true);
+    // If they move to another chapter while this saves, don't touch that chapter's button.
+    const isStillHere = () => chapterIdRef.current === chapterId;
     try {
-      const chapterId = generateChapterId(book.index, chapter);
       const useSharedSave = !demoMode && !!markChapterRead;
       if (useSharedSave) {
         // Same save as tapping a chapter tile: the tile fills in now, and the save message
@@ -217,6 +300,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
           chapterId,
           testament: book.testament,
         }).catch(() => {
+          if (!isStillHere()) return;
           setIsMarked(false);
           setIsMarkingRead(false);
         });
@@ -240,7 +324,10 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
         });
         base44.analytics.track({ eventName: 'chapter_read_completed', properties: { book: book.name, chapter, testament: book.testament, chapterId } });
       }
-      setIsMarked(true);
+      // Read: no need to pick this chapter up again.
+      markedIdsRef.current.add(chapterId);
+      setResumeVerse(chapterId, 0);
+      if (isStillHere()) setIsMarked(true);
       if (!useSharedSave) toast.success('Chapter marked as read');
       // Christmas season: a little burst of snow and stars from the button.
       if (showDecor && !prefersReducedMotion()) {
@@ -258,14 +345,36 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
         });
       }
       onMarkRead?.({ book, chapter, chapterId, testament: book.testament });
-      setTimeout(() => onClose(), 600);
-    } catch (err) {
+      return true;
+    } catch {
       toast.error('Failed to mark chapter');
-      setIsMarkingRead(false);
+      if (isStillHere()) setIsMarkingRead(false);
+      return false;
     }
-  }, [demoMode, userId, isMarkingRead, isMarked, book, chapter, onMarkRead, markChapterRead, onClose, showDecor]);
+  }, [demoMode, userId, isMarkingRead, isMarked, book, chapter, chapterId, onMarkRead, markChapterRead, showDecor]);
+
+  const handleMarkRead = useCallback(async () => {
+    if (await markChapter()) setTimeout(() => onClose(), 600);
+  }, [markChapter, onClose]);
+
+  // What comes after this chapter: the plan's next chapter when this one is part of
+  // the plan day being read, otherwise the next chapter of the Bible.
+  const nextTarget = useMemo(() => {
+    const list = Array.isArray(planChapters) ? planChapters : [];
+    const at = list.findIndex((c) => c?.chapterId === chapterId);
+    if (at >= 0) {
+      const n = list.slice(at + 1).find((c) => c?.chapterId && c.chapterId !== chapterId);
+      const nBook = n && BIBLE_BOOKS[n.bookIndex];
+      if (nBook && n.chapter >= 1 && n.chapter <= nBook.chapters) return { book: nBook, chapter: n.chapter, fromPlan: true };
+    }
+    if (chapter < book.chapters) return { book, chapter: chapter + 1, fromPlan: false };
+    const nextBook = BIBLE_BOOKS[book.index + 1];
+    return nextBook ? { book: nextBook, chapter: 1, fromPlan: false } : null;
+  }, [planChapters, chapterId, chapter, book]);
 
   const verseList = useMemo(() => verses, [verses]);
+  // The verses on screen are this chapter's (not the one just left, mid-switch).
+  const isChapterReady = !isLoading && !loadError && versesFor === chapterId && verses.length > 0;
 
   const highlightByVerse = useMemo(() => {
     const map = new Map();
@@ -428,6 +537,8 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
     return () => ro.disconnect();
   }, []);
   const barInsets = useMemo(() => ({ top: bars.top, bottom: bars.bottom }), [bars.top, bars.bottom]);
+  const barsRef = useRef(bars);
+  barsRef.current = bars;
 
   // Hands-free scrolling. Waits while verse actions or a note are open.
   const autoScroll = useAutoScroll(scrollContainerRef, {
@@ -444,10 +555,12 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
 
   // Follow-along marker, only while auto-scroll is on.
   const followIdx = autoScroll.active ? autoScroll.focusIdx : -1;
-  const { stop: stopAutoScroll, endedCount } = autoScroll;
+  const { stop: stopAutoScroll, start: startAutoScroll, endedCount } = autoScroll;
   const toggleAutoScroll = () => {
     if (autoScroll.active) { autoScroll.stop(); return; }
     triggerHaptic('light');
+    setUpNext(false);
+    setResumeNote(null);
     autoScroll.start();
   };
   // A light haptic tap whenever it pauses or resumes, however that happened
@@ -472,14 +585,133 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
     }
   }, [immersive]);
 
-  // Reaching the end of the chapter: a gentle nudge toward Mark as Read.
+  // Reaching the end of the chapter: offer what's next (never marks it read by itself).
+  // With nothing next (Revelation 22, the onboarding demo), a gentle nudge toward Mark as Read.
+  const showsUpNext = !demoMode && !!nextTarget;
+  const showsUpNextRef = useRef(showsUpNext);
+  showsUpNextRef.current = showsUpNext;
   const [nudgeMark, setNudgeMark] = useState(false);
   useEffect(() => {
     if (!endedCount) return undefined;
+    if (showsUpNext) { setUpNext(true); return undefined; }
     setNudgeMark(true);
     const t = setTimeout(() => setNudgeMark(false), 1400);
     return () => clearTimeout(t);
-  }, [endedCount]);
+  }, [endedCount]); // only when it reaches the end
+
+  // Go to the next chapter and keep scrolling once it has loaded.
+  const goToNext = useCallback(() => {
+    if (!nextTarget) return;
+    triggerHaptic('light');
+    pendingStartRef.current = true;
+    setUpNext(false);
+    if (nextTarget.book.index !== book.index) setBook(nextTarget.book);
+    setChapter(nextTarget.chapter);
+  }, [nextTarget, book.index]);
+
+  const markAndContinue = useCallback(async () => {
+    if (await markChapter()) goToNext();
+  }, [markChapter, goToNext]);
+
+  // Once a chapter has loaded: keep scrolling (after Continue), or pick up where
+  // they left off last time (not when opened at a particular verse).
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!isChapterReady || !el) return undefined;
+    if (afterLoadForRef.current === chapterId) return undefined;
+    afterLoadForRef.current = chapterId;
+    let raf = 0;
+    if (pendingStartRef.current) {
+      pendingStartRef.current = false;
+      raf = requestAnimationFrame(() => {
+        if (el.scrollHeight - el.clientHeight > 4) startAutoScroll();
+        else setUpNext(showsUpNextRef.current); // fits on one screen: nothing to scroll, offer the next one
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+    if (demoMode || isInitialVerseChapter) return undefined;
+    const verse = getResumeVerse(chapterId);
+    const idx = verse ? verses.findIndex((v) => v.number === verse) : -1;
+    if (idx <= 0) return undefined;
+    raf = requestAnimationFrame(() => {
+      const node = verseRefs.current[idx];
+      if (!node) return;
+      el.scrollTop += node.getBoundingClientRect().top - el.getBoundingClientRect().top - barsRef.current.top - RESUME_LAND_PX;
+      setResumeNote(verse);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [isChapterReady, verses, chapterId, demoMode, isInitialVerseChapter, startAutoScroll]);
+
+  // The "Picking up at verse N" note shows for a few seconds.
+  useEffect(() => {
+    if (!resumeNote) return undefined;
+    const t = setTimeout(() => setResumeNote(null), 5000);
+    return () => clearTimeout(t);
+  }, [resumeNote]);
+  const startOver = () => {
+    triggerHaptic('light');
+    setResumeNote(null);
+    scrollContainerRef.current?.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  };
+
+  // Remember the verse at the top of the page as they read (at most once a second,
+  // and once more when they leave the chapter). Nothing is saved in the demo.
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (demoMode || !isChapterReady || !el) return undefined;
+    const id = chapterId;
+    let raf = 0;
+    let timer = 0;
+    let pending = null;
+    let saved;
+    const flush = () => {
+      timer = 0;
+      if (pending === null || pending === saved || markedIdsRef.current.has(id)) return;
+      saved = pending;
+      setResumeVerse(id, pending);
+    };
+    const measure = () => {
+      raf = 0;
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 2) {
+        pending = 0; // read to the end: start from the top next time
+      } else {
+        const line = el.getBoundingClientRect().top + barsRef.current.top + RESUME_LINE_PX;
+        const idx = verseIndexAtLine(verseRefs.current, line);
+        pending = idx >= 0 ? verses[idx]?.number || 0 : 0;
+      }
+      if (!timer) timer = setTimeout(flush, 1000);
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(measure); };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      flush();
+    };
+  }, [demoMode, isChapterReady, verses, chapterId]);
+
+  // "Scroll from here": that verse moves to the reading line and auto-scroll starts.
+  const scrollFromSelection = () => {
+    const first = selectedVerses[0]?.number;
+    const idx = verses.findIndex((v) => v.number === first);
+    if (idx < 0) return;
+    triggerHaptic('light');
+    setSelected([]);
+    setUpNext(false);
+    setResumeNote(null);
+    // Wait a frame for the verse tools to give the bottom bar back.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const el = scrollContainerRef.current;
+      const node = verseRefs.current[idx];
+      if (!el || !node) return;
+      const top = headerRef.current?.offsetHeight || 0;
+      const readable = el.clientHeight - top - (bottomRef.current?.offsetHeight || 0);
+      const target = el.scrollTop + node.getBoundingClientRect().top - el.getBoundingClientRect().top - top - readable * 0.33 + 4;
+      el.scrollTop = Math.max(0, target);
+      startAutoScroll({ keepPosition: true });
+    }));
+  };
   // A new chapter never starts scrolling by itself.
   useEffect(() => { stopAutoScroll(); }, [book.index, chapter, stopAutoScroll]);
   const changeFontSize = (step) => {
@@ -564,6 +796,32 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
         <div className="w-10" />
       </div>
 
+      {/* ── Picking up where they left off ── */}
+      <AnimatePresence>
+        {resumeNote && !autoScroll.active && selectedVerses.length === 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2 }}
+            className="absolute inset-x-0 z-20 mx-auto w-max max-w-[calc(100%-2rem)] flex items-center gap-1 rounded-full bg-card/95 backdrop-blur border border-border shadow-md pl-3.5 pr-1 py-1"
+            style={{ top: bars.top + 8 }}
+            role="status"
+            data-resume-note
+          >
+            <span className="text-xs font-medium text-foreground">Picking up at verse {resumeNote}</span>
+            <button
+              onClick={startOver}
+              className="flex items-center gap-1 text-xs font-semibold text-primary rounded-full px-2.5 py-1.5 hover:bg-primary/10"
+              data-resume-start-over
+            >
+              <RotateCcw className="w-3 h-3" />
+              Start over
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* ── Content ── */}
       <div
         ref={scrollContainerRef}
@@ -571,7 +829,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
         style={{
           overscrollBehavior: 'contain',
           paddingTop: bars.top + 16,
-          paddingBottom: bars.bottom + (autoScroll.active ? 80 : 8),
+          paddingBottom: bars.bottom + (upNext ? 150 : autoScroll.active ? 80 : 8),
         }}
       >
         {isLoading && (
@@ -583,7 +841,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
           <div className="text-center py-12 text-destructive text-sm">
             <p className="mb-2">⚠️ Could not load this chapter.</p>
             <p className="text-muted-foreground text-xs">{loadError}</p>
-            <button onClick={() => { setLoadError(null); setIsLoading(true); fetchChapter(book.index, chapter).then(v => { setVerses(v); setIsLoading(false); }).catch(e => { setLoadError(e.message); setIsLoading(false); }); }} className="mt-4 text-primary text-sm underline">
+            <button onClick={() => { setLoadError(null); setIsLoading(true); fetchChapter(book.index, chapter).then(v => { setVerses(v); setVersesFor(chapterId); setIsLoading(false); }).catch(e => { setLoadError(e.message); setIsLoading(false); }); }} className="mt-4 text-primary text-sm underline">
               Try again
             </button>
           </div>
@@ -641,9 +899,10 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
         <AnimatePresence>
           {autoScroll.active && autoScroll.controlsShown && selectedVerses.length === 0 && (
             <div className="absolute bottom-3 inset-x-0 flex flex-col items-center gap-2 pointer-events-none">
-            <AnimatePresence>
-              {autoScroll.showTip && (
+            <AnimatePresence mode="wait">
+              {autoScroll.showTip ? (
                 <motion.p
+                  key="tip"
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
@@ -651,6 +910,18 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
                   data-autoscroll-tip
                 >
                   Tap the page to pause
+                </motion.p>
+              ) : autoScroll.minutesLeft !== null && (
+                <motion.p
+                  key="time-left"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  className="text-[11px] font-medium text-muted-foreground bg-card/90 backdrop-blur border border-border rounded-full px-2.5 py-1 shadow-sm tabular-nums"
+                  aria-live="polite"
+                  data-autoscroll-time-left={autoScroll.minutesLeft}
+                >
+                  {autoScroll.minutesLeft === 0 ? 'Less than a minute left' : `About ${autoScroll.minutesLeft} min left`}
                 </motion.p>
               )}
             </AnimatePresence>
@@ -701,6 +972,71 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
             </div>
           )}
         </AnimatePresence>
+
+        {/* ── End of the chapter: what's next ── */}
+        <AnimatePresence>
+          {upNext && nextTarget && !autoScroll.active && selectedVerses.length === 0 && (
+            <motion.div
+              initial={{ y: 16, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 16, opacity: 0 }}
+              transition={{ type: 'spring', damping: 26, stiffness: 320 }}
+              className="absolute bottom-3 inset-x-0 mx-auto w-[min(24rem,calc(100%-2rem))] rounded-2xl bg-card/95 backdrop-blur border border-border shadow-lg p-3"
+              role="region"
+              aria-label="Up next"
+              data-up-next
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 pl-0.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    {nextTarget.fromPlan ? "Next in today's plan" : 'Up next'}
+                  </p>
+                  <p className="text-base font-semibold text-foreground truncate" data-up-next-title>
+                    {nextTarget.book.name} {nextTarget.chapter}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setUpNext(false)}
+                  className="p-1.5 -mr-1 -mt-0.5 rounded-lg hover:bg-muted"
+                  aria-label="Not now"
+                >
+                  <X className="w-4 h-4 text-muted-foreground" />
+                </button>
+              </div>
+              <div className="mt-2.5 flex gap-2">
+                {canMark && !isMarked ? (
+                  <>
+                    <button
+                      onClick={markAndContinue}
+                      disabled={isMarkingRead}
+                      className="flex-1 h-10 rounded-xl bg-primary text-primary-foreground text-sm font-semibold active:scale-[0.98] transition-transform disabled:opacity-60"
+                      data-up-next-mark
+                    >
+                      {isMarkingRead ? 'Saving...' : 'Mark Read & Continue'}
+                    </button>
+                    <button
+                      onClick={goToNext}
+                      disabled={isMarkingRead}
+                      className="h-10 px-4 rounded-xl bg-muted text-foreground text-sm font-semibold active:scale-[0.98] transition-transform disabled:opacity-60"
+                      data-up-next-continue
+                    >
+                      Continue
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    onClick={goToNext}
+                    className="flex-1 h-10 flex items-center justify-center gap-1 rounded-xl bg-primary text-primary-foreground text-sm font-semibold active:scale-[0.98] transition-transform"
+                    data-up-next-continue
+                  >
+                    Continue
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* ── Selected verses: highlight / note / copy ── */}
@@ -714,6 +1050,7 @@ export default function BibleReader({ book, chapter: initialChapter, userId, onC
           onNote={handleNote}
           onCopy={handleCopy}
           onShare={handleShareImage}
+          onScrollFrom={!demoMode && autoScroll.canScroll ? scrollFromSelection : undefined}
           onClose={() => setSelected([])}
         />
       )}

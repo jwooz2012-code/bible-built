@@ -11,6 +11,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 // - A follow-along marker tracks the verse crossing the reading line, about a
 //   third of the way down. It only reads positions on scroll; nothing is saved.
 // - `blocked` pauses it while something else needs the screen (verse actions, notes).
+// - It also estimates the time left in the chapter at the current speed.
 // - It stops by itself at the end of the chapter.
 // - While it runs it asks the phone to keep the screen on, where that's allowed.
 
@@ -80,6 +81,7 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
   const [controlsShown, setControlsShown] = useState(false);
   const [pokedAt, setPokedAt] = useState(0);       // restarts the controls' fade timer
   const [focusIdx, setFocusIdx] = useState(-1);    // follow-along verse, -1 when off
+  const [minutesLeft, setMinutesLeft] = useState(null); // whole minutes to the end; 0 = under a minute
 
   const running = active && !paused && !blocked && !holding;
 
@@ -201,13 +203,19 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
     return () => clearTimeout(t);
   }, [active, paused, pokedAt]);
 
-  // Follow-along marker: re-checked on scroll (ours or theirs), at most once a frame.
+  // Follow-along marker and time left: re-checked on scroll (ours or theirs), at
+  // most once a frame. Both only change state when the value itself changes.
   useEffect(() => {
     const el = containerRef.current;
     const items = itemsRef?.current;
-    if (!active || !el || !items) { setFocusIdx(-1); return undefined; }
+    if (!active || !el || !items) { setFocusIdx(-1); setMinutesLeft(null); return undefined; }
     let raf = 0;
-    const update = () => { raf = 0; setFocusIdx(verseAtReadingLine(el, items, insetsRef.current)); };
+    const update = () => {
+      raf = 0;
+      setFocusIdx(verseAtReadingLine(el, items, insetsRef.current));
+      const secs = Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop) / Math.max(1, speedRef.current);
+      setMinutesLeft(secs < 60 ? 0 : Math.max(1, Math.round(secs / 60)));
+    };
     const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
     update();
     el.addEventListener('scroll', onScroll, { passive: true });
@@ -215,7 +223,7 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
       el.removeEventListener('scroll', onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [active, containerRef, itemsRef, contentKey]);
+  }, [active, containerRef, itemsRef, contentKey, speedIdx, fontPx]);
 
   // Keep the screen on while it scrolls (quietly skipped where not supported).
   useEffect(() => {
@@ -257,10 +265,11 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
     return () => clearTimeout(t);
   }, [showTip]);
 
-  const start = useCallback(() => {
+  // keepPosition: start from wherever the page is (e.g. "Scroll from here"), even
+  // at the very end. Otherwise, already at the bottom means start again from the top.
+  const start = useCallback(({ keepPosition = false } = {}) => {
     const el = containerRef.current;
-    // Already at the bottom? Start again from the top.
-    if (el && isAtEnd(el)) el.scrollTop = 0;
+    if (el && !keepPosition && isAtEnd(el)) el.scrollTop = 0;
     setPaused(false);
     setActive(true);
     setIsNew(false);
@@ -289,5 +298,5 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
     });
   }, []);
 
-  return { active, paused, running, speedIdx, canScroll, endedCount, showTip, controlsShown, focusIdx, isNew, start, stop, togglePause, changeSpeed };
+  return { active, paused, running, speedIdx, canScroll, endedCount, showTip, controlsShown, focusIdx, minutesLeft, isNew, start, stop, togglePause, changeSpeed };
 }

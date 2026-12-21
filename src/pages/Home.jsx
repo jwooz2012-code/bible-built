@@ -59,6 +59,8 @@ import { useHolidayDecor, isChristmasChapter, bookHasChristmasChapters } from '@
 import RecapEntryCard from '@/components/recap/RecapEntryCard';
 import BookViewToggle, { useBookView, useYearViewTip, YearViewTip } from '@/components/home/BookViewToggle';
 import { recapYearFor, showRecapOnHome, recapAnnouncementId } from '@/components/recap/recapData';
+import { usePlanDays } from '@/components/bible/hooks/usePlanDays';
+import { getCurrentPlanChapters } from '@/components/bible/plans/currentPlanDay';
 
 const WEEKLY_QUOTES = [
   "Faithfulness is built one chapter at a time.",
@@ -216,6 +218,12 @@ export default function Home() {
   const { data: todayLogs = [] } = useDayReadingLogs(userId, today);
   const { data: allTimeLogs = [], isLoading: isLoadingLogs } = useReadingLogsRange(userId, '2000-01-01', '2099-12-31');
   const { data: plan } = useReadingPlan(userId);
+  // The same plan-day list the plan card loads (shared, so no extra request), for the
+  // reader's "Next in today's plan".
+  const { data: customPlanDays = [] } = usePlanDays({
+    planId: plan?.id,
+    enabled: plan?.scope === 'CUSTOM' && !!plan?.startDate && !!plan?.endDate,
+  });
   const { data: challengeAttempts = [] } = useChallengeAttempts(userId);
 
   const currentStreak = useStreakWithGrace(allTimeLogs, userId).currentStreak;
@@ -321,6 +329,11 @@ export default function Home() {
   }, [allTimeLogs, yearLogs, yearChaptersRead]);
 
   const { markRead, undoRead, isMarkingRead, isUndoingRead } = useToggleChapterRead({ user, allLogs: allTimeLogs });
+  // Worked out only while the reader is open.
+  const readerPlanChapters = useMemo(
+    () => (readerState ? getCurrentPlanChapters({ plan, customDays: customPlanDays, logs: allTimeLogs }) : undefined),
+    [readerState, plan, customPlanDays, allTimeLogs]
+  );
   const { markAllRead, isMarkingAll } = useMarkAllRead({ user, allLogs: allTimeLogs });
 
   const recentBooks = useMostRecentBooks(allTimeLogs);
@@ -806,6 +819,7 @@ export default function Home() {
             userId={userId}
             onClose={() => setReaderState(null)}
             markChapterRead={markRead}
+            planChapters={readerPlanChapters}
           />
         )}
       </AnimatePresence>
