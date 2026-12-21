@@ -643,7 +643,7 @@ export default function Home() {
               </div>
             )}
 
-            <WeekView logs={allTimeLogs} tierColor={getTier(currentStreak).color} restDays={restDays} graceDays={graceCoveredDates} />
+            <WeekView logs={allTimeLogs} tierColor={getTier(currentStreak).color} restDays={restDays} graceDays={graceCoveredDates} ready={!isLoadingLogs} />
 
             <ChristmasCountdown />
 

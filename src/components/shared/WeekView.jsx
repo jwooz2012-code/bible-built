@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { triggerHaptic } from '@/components/utils/haptics';
+import { prefersReducedMotion } from '@/components/holiday/holidaySeason';
 import { useTheme } from '@/components/ThemeProvider';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
@@ -18,7 +20,15 @@ function useIsDark() {
 
 // restDays / graceDays: date keys to mark with the same symbols as the Calendar
 // (a leaf for a Rest & Reflect day, a shield for a grace day).
-export default function WeekView({ logs = [], tierColor, restDays = [], graceDays = [] }) {
+// Days that filled in (read, or a rest day) since the row was last on screen get a
+// quick pop, and today sparkles once when it's done. What the row last showed is kept
+// on this device (bb_week_seen: this week's filled days only).
+const WEEK_SEEN_KEY = 'bb_week_seen';
+const SPARKS = [0, 60, 120, 180, 240, 300];
+
+// ready: false while the reading history is still loading, so a slow load never
+// looks like a whole week filling in at once.
+export default function WeekView({ logs = [], tierColor, restDays = [], graceDays = [], ready = true }) {
   const navigate = useNavigate();
   const isDark = useIsDark();
   const { energyMode } = useTheme();
@@ -44,6 +54,31 @@ export default function WeekView({ logs = [], tierColor, restDays = [], graceDay
   const restSet = new Set(restDays);
   const graceSet = new Set(graceDays || []);
 
+  const weekId = getDateKey(startOfWeek);
+  const filledSig = weekDays
+    .map((d) => getDateKey(d))
+    .filter((k) => logsGrouped[k] > 0 || restSet.has(k))
+    .join(',');
+  const [popKeys, setPopKeys] = useState([]);
+  const [sparkle, setSparkle] = useState(false);
+  useEffect(() => {
+    if (!ready) return undefined;
+    const filled = filledSig ? filledSig.split(',') : [];
+    let prev = null;
+    try { prev = JSON.parse(localStorage.getItem(WEEK_SEEN_KEY) || 'null'); } catch { prev = null; }
+    try { localStorage.setItem(WEEK_SEEN_KEY, JSON.stringify({ week: weekId, days: filled })); } catch { /* private mode */ }
+    // First time on this device, or a new week: just remember it.
+    if (!prev || prev.week !== weekId || !Array.isArray(prev.days) || prefersReducedMotion()) return undefined;
+    const newly = filled.filter((k) => !prev.days.includes(k));
+    if (!newly.length) return undefined;
+    setPopKeys(newly);
+    const todayDone = newly.includes(todayKey);
+    if (todayDone) setSparkle(true);
+    const buzz = setTimeout(() => triggerHaptic('light'), 950);
+    const done = setTimeout(() => { setPopKeys([]); setSparkle(false); }, 2400);
+    return () => { clearTimeout(buzz); clearTimeout(done); };
+  }, [ready, filledSig, weekId, todayKey]);
+
 
 
   return (
@@ -65,6 +100,7 @@ export default function WeekView({ logs = [], tierColor, restDays = [], graceDay
             const hasActivity = count > 0;
             const isRestDay = !hasActivity && restSet.has(dateKey);
             const isGraceDay = !hasActivity && !isRestDay && graceSet.has(dateKey);
+            const pops = popKeys.includes(dateKey);
             // Same tints as the Calendar, and not faded like an empty day.
             const markTint = isToday ? null
               : isRestDay ? { background: 'rgba(14,165,233,0.08)', borderColor: 'rgba(14,165,233,0.30)', opacity: 1 }
@@ -75,6 +111,9 @@ export default function WeekView({ logs = [], tierColor, restDays = [], graceDay
               <motion.button
                 key={i}
                 whileTap={{ scale: 1.05 }}
+                animate={pops ? { scale: [1, 1.16, 0.96, 1] } : { scale: 1 }}
+                transition={pops ? { delay: 0.9, duration: 0.55, ease: 'easeOut' } : undefined}
+                data-week-pop={pops || undefined}
                 onClick={() => navigate(`${createPageUrl('Calendar')}?day=${dateKey}`)}
                 aria-label={`${date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${hasActivity ? `, ${count} ${count === 1 ? 'chapter' : 'chapters'}` : isRestDay ? ', rest day' : isGraceDay ? ', grace day' : ''}. Open in Calendar`}
                 className="relative flex flex-col items-center justify-center rounded-xl py-1.5 px-1 gap-0.5 transition-colors border"
@@ -117,6 +156,25 @@ export default function WeekView({ logs = [], tierColor, restDays = [], graceDay
                   } : {})
                 }}
               >
+                {isToday && sparkle && (
+                  <span className="absolute inset-0 pointer-events-none" aria-hidden="true" data-week-sparkle>
+                    {SPARKS.map((deg) => (
+                      <motion.span
+                        key={deg}
+                        className="absolute left-1/2 top-1/2 w-2 h-2 -ml-1 -mt-1 rounded-full"
+                        style={{ background: tierColor || '#F59E0B', boxShadow: `0 0 6px ${tierColor || '#F59E0B'}` }}
+                        initial={{ x: 0, y: 0, opacity: 0, scale: 0.4 }}
+                        animate={{
+                          x: Math.cos((deg * Math.PI) / 180) * 40,
+                          y: Math.sin((deg * Math.PI) / 180) * 40,
+                          opacity: [0, 1, 0],
+                          scale: [0.4, 1.1, 0.6],
+                        }}
+                        transition={{ delay: 1.05, duration: 0.85, ease: 'easeOut' }}
+                      />
+                    ))}
+                  </span>
+                )}
                 {isToday && (
                   <motion.div
                     className="absolute inset-0 rounded-xl pointer-events-none"
