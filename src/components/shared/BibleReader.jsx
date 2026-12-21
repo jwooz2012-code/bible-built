@@ -503,7 +503,6 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
     contentKey: `${book.index}:${chapter}:${verses.length}:${fontSizeIdx}`,
     itemsRef: verseRefs,
     insets: barInsets,
-    flick: !demoMode,
   });
   // Full-screen reading: once the controls fade, the bars slide away too. A tap on
   // the page (which pauses) brings everything back.
@@ -520,7 +519,7 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
     setResumeNote(null);
     autoScroll.start();
   };
-  // However it starts (button, flick, Continue), the end card and "Picking up" note step aside.
+  // However it starts (button, Scroll from here, Continue), the end card and "Picking up" note step aside.
   useEffect(() => {
     if (!autoScroll.active) return;
     setUpNext(false);
@@ -865,25 +864,7 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
           {autoScroll.active && autoScroll.controlsShown && selectedVerses.length === 0 && (
             <div className="absolute bottom-3 inset-x-0 flex flex-col items-center gap-2 pointer-events-none">
             <AnimatePresence mode="wait">
-              {autoScroll.flickTip ? (
-                <motion.div
-                  key="flick-tip"
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  className="pointer-events-auto flex items-center gap-1 text-xs font-medium text-background bg-foreground/95 backdrop-blur rounded-full pl-3 pr-1 py-1 shadow-lg"
-                  data-autoscroll-flick-tip
-                >
-                  <span>Flick started auto-scroll · tap to pause</span>
-                  <button
-                    onClick={autoScroll.disableFlick}
-                    className="rounded-full px-2 py-0.5 font-semibold underline underline-offset-2 decoration-background/50"
-                    data-autoscroll-flick-off
-                  >
-                    Turn off flick
-                  </button>
-                </motion.div>
-              ) : autoScroll.showTip ? (
+              {autoScroll.showTip ? (
                 <motion.p
                   key="tip"
                   initial={{ opacity: 0, y: 6 }}
