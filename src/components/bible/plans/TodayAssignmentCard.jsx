@@ -13,6 +13,7 @@ import FamilyFoundationsCard from '@/components/bible/plans/FamilyFoundationsCar
 import { isFamilyFoundationsPlan } from '@/components/bible/plans/familyFoundations2027';
 import { isPlanRestDay } from '@/components/streak/restDays';
 import RestDayCheck from '@/components/streak/RestDayCheck';
+import PlanReadButton from '@/components/bible/plans/PlanReadButton';
 
 function formatChapterList(chapters) {
   const sorted = [...chapters].sort((a, b) => a - b);
@@ -47,7 +48,8 @@ function ProgressPlanCard({
   onOpenPlanPreview,
   onDismissPrompt,
   showPrompt,
-  userId
+  userId,
+  onReadChapter
 }) {
   const hasPlan = !!plan?.startDate && !!plan?.endDate && plan?.scope !== 'NONE';
   const { completeToday, isCompleting } = useCompleteTodaysAssignment();
@@ -151,6 +153,15 @@ function ProgressPlanCard({
       isComplete: done === assignedToday.length,
     };
   }, [assignedToday, allTimeLogs, plan?.startDate, isPlanComplete]);
+
+  // Read: the day's first unread chapter, with the day's chapters for "Up next".
+  const handleRead = () => {
+    if (!onReadChapter || !assignedToday.length) return;
+    const planStart = plan?.startDate || '';
+    const readIds = new Set(allTimeLogs.filter((l) => l.dateKey >= planStart).map((l) => l.chapterId));
+    const first = assignedToday.find((ch) => !readIds.has(ch.chapterId)) || assignedToday[0];
+    onReadChapter(first.bookIndex, first.chapter, assignedToday.map(({ bookIndex, chapter, chapterId }) => ({ bookIndex, chapter, chapterId })));
+  };
 
   const handleComplete = () => {
     triggerHaptic();
@@ -327,7 +338,11 @@ function ProgressPlanCard({
       {/* Action button + read-ahead nudge */}
       {!isPlanComplete && summary && (
         <div className="space-y-2">
-          <motion.div whileTap={!isComplete ? { scale: 0.97 } : {}}>
+          <div className="flex gap-2">
+          {onReadChapter && !isComplete && (
+            <PlanReadButton accent={isViewingAhead ? aheadColor : 'hsl(25 95% 53%)'} label={`Read ${summary}`} onClick={handleRead} />
+          )}
+          <motion.div className="flex-1" whileTap={!isComplete ? { scale: 0.97 } : {}}>
             <Button
               onClick={(e) => { e.stopPropagation(); handleComplete(); }}
               disabled={isComplete || isBusy}
@@ -355,6 +370,7 @@ function ProgressPlanCard({
               )}
             </Button>
           </motion.div>
+          </div>
 
           {/* Nudge to read ahead when today is done */}
           {!isViewingAhead && isComplete && canGoForward && (

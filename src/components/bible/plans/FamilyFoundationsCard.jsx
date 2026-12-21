@@ -5,6 +5,8 @@ import { CheckCircle2, BookOpen, ChevronRight, ChevronLeft, Pencil } from 'lucid
 import { triggerHaptic } from '@/components/utils/haptics';
 import { useMarkTodayComplete } from '@/components/bible/hooks/useMarkTodayComplete';
 import RestDayCheck from '@/components/streak/RestDayCheck';
+import PlanReadButton from '@/components/bible/plans/PlanReadButton';
+import { BIBLE_BOOKS, generateChapterId } from '@/components/bible/bibleData';
 import { formatDateKey } from '@/components/bible/utils/dateUtils';
 import {
   FF_START, FF_END, REST_VERSE,
@@ -23,7 +25,7 @@ const shortDay = (key) => {
 
 // Home's "Today" card for the Family Foundations 2027 plan. Unlike other plans it
 // follows the calendar: today's chapter is the one printed for today's date.
-export default function FamilyFoundationsCard({ plan, allTimeLogs = [], todayKey, onOpenPlanModal, onOpenPlanPreview, userId }) {
+export default function FamilyFoundationsCard({ plan, allTimeLogs = [], todayKey, onOpenPlanModal, onOpenPlanPreview, userId, onReadChapter }) {
   const { markTodayComplete, isPending } = useMarkTodayComplete();
   const [viewKey, setViewKey] = useState(todayKey);
   useEffect(() => { setViewKey(todayKey); }, [todayKey]);
@@ -204,7 +206,18 @@ export default function FamilyFoundationsCard({ plan, allTimeLogs = [], todayKey
             </p>
           )}
           {isToday && (
-          <motion.div whileTap={!isComplete ? { scale: 0.97 } : {}}>
+          <div className="flex gap-2">
+          {onReadChapter && !isComplete && BIBLE_BOOKS.some((b) => b.name === day.bookName) && (
+            <PlanReadButton
+              accent={accent}
+              label={`Read ${day.bookName} ${day.chapter}`}
+              onClick={() => {
+                const book = BIBLE_BOOKS.find((b) => b.name === day.bookName);
+                onReadChapter(book.index, day.chapter, [{ bookIndex: book.index, chapter: day.chapter, chapterId: generateChapterId(book.index, day.chapter) }]);
+              }}
+            />
+          )}
+          <motion.div className="flex-1" whileTap={!isComplete ? { scale: 0.97 } : {}}>
             <Button
               onClick={(e) => { e.stopPropagation(); handleMark(); }}
               disabled={isComplete || isPending}
@@ -217,6 +230,7 @@ export default function FamilyFoundationsCard({ plan, allTimeLogs = [], todayKey
               {buttonText}
             </Button>
           </motion.div>
+          </div>
           )}
         </>
       )}
