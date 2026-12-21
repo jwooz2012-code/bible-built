@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { fetchChapter, prefetchChapter } from '@/components/bible/utils/readerUtils';
 import { generateChapterId, BIBLE_BOOKS } from '@/components/bible/bibleData';
+import { getResumeVerse, setResumeVerse, RESUME_LAND_PX, RESUME_LINE_PX } from '@/components/bible/readerResume';
 import { getDateKey } from '@/components/bible/utils/dateUtils';
 import { base44 } from '@/api/base44Client';
 import { toast } from 'sonner';
@@ -112,51 +113,6 @@ async function copyText(text) {
     } catch {
       return false;
     }
-  }
-}
-
-// Pick up where you left off: the verse at the top of the page, per chapter, on this
-// device only. Kept small (the most recent chapters) and forgotten after a while.
-// Cleared when the chapter is marked read, scrolled back to the top, or read to the end.
-const RESUME_KEY = 'bb_reader_resume';
-const RESUME_MAX = 30;
-const RESUME_TTL_MS = 60 * 24 * 60 * 60 * 1000;
-// A returning verse lands this far below the header (room for the "Picking up" note),
-// and the verse crossing a line just below that is the one saved, so the spot never drifts.
-const RESUME_LAND_PX = 56;
-const RESUME_LINE_PX = RESUME_LAND_PX + 8;
-
-function readResumeAll() {
-  try {
-    const all = JSON.parse(localStorage.getItem(RESUME_KEY) || '{}');
-    return all && typeof all === 'object' && !Array.isArray(all) ? all : {};
-  } catch {
-    return {};
-  }
-}
-
-function getResumeVerse(chapterId) {
-  const entry = readResumeAll()[chapterId];
-  if (!entry || !Number.isInteger(entry.v) || entry.v < 2) return null;
-  if (!(Date.now() - entry.t < RESUME_TTL_MS)) return null;
-  return entry.v;
-}
-
-// verse < 2 removes the chapter's entry.
-function setResumeVerse(chapterId, verse) {
-  try {
-    const all = readResumeAll();
-    if (verse >= 2) all[chapterId] = { v: verse, t: Date.now() };
-    else if (chapterId in all) delete all[chapterId];
-    else return;
-    const now = Date.now();
-    const kept = Object.entries(all)
-      .filter(([, e]) => e && Number.isInteger(e.v) && now - e.t < RESUME_TTL_MS)
-      .sort((a, b) => b[1].t - a[1].t)
-      .slice(0, RESUME_MAX);
-    localStorage.setItem(RESUME_KEY, JSON.stringify(Object.fromEntries(kept)));
-  } catch {
-    // Private mode or full storage: just don't remember the spot.
   }
 }
 
