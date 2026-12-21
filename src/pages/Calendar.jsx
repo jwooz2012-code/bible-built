@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, X, Plus, BookOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -40,8 +41,24 @@ const WEEKLY_QUOTES = [
 export default function Calendar() {
   const { energyMode, energyPalette, resolvedTheme } = useTheme();
   const { user, isLoadingAuth } = useAuth();
-  const [currentDate, setCurrentDate] = useState(new Date());
-  const [selectedDay, setSelectedDay] = useState(null);
+  // Opened from a day on Home's "This Week" row (?day=YYYY-MM-DD): show that day's month
+  // with the day already open. Read once on arrival.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [linkedDay] = useState(() => {
+    const day = new URLSearchParams(location.search).get('day');
+    return day && /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(new Date(day + 'T12:00:00').getTime()) ? day : null;
+  });
+  const [currentDate, setCurrentDate] = useState(() => (linkedDay ? new Date(linkedDay + 'T12:00:00') : new Date()));
+  const [selectedDay, setSelectedDay] = useState(linkedDay);
+  // Drop ?day= from the address, so a refresh or coming back later starts as usual.
+  useEffect(() => {
+    if (!linkedDay) return;
+    const params = new URLSearchParams(location.search);
+    params.delete('day');
+    const search = params.toString();
+    navigate({ pathname: location.pathname, search: search ? `?${search}` : '', hash: location.hash }, { replace: true });
+  }, [linkedDay]); // once, on arrival
   const [showAddForm, setShowAddForm] = useState(false);
   const [selectedTestament, setSelectedTestament] = useState('OT');
   const [selectedBook, setSelectedBook] = useState('');

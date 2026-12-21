@@ -39,6 +39,7 @@ import PlanModal from '@/components/bible/plans/PlanModal';
 import PlanPreviewSheet from '@/components/bible/plans/PlanPreviewSheet';
 import { runValidation } from '@/components/bible/plans/validatePlans';
 import BibleReader from '@/components/shared/BibleReader';
+import ReadingHowTo from '@/components/home/ReadingHowTo';
 import TourPromptCard from '@/components/home/TourPromptCard';
 import NewPlansCard from '@/components/home/NewPlansCard';
 import { THEMED_PLANS_DROP } from '@/components/bible/plans/newThemes';
@@ -74,6 +75,9 @@ const WEEKLY_QUOTES = [
   "This is how Scripture becomes familiar.",
   "Built slowly. Held forever."
 ];
+
+// Synced "seen" id for the one-time reading how-to on Home.
+const READING_HOWTO_ID = 'reading-howto';
 
 export default function Home() {
   const navigate = useNavigate();
@@ -512,6 +516,40 @@ export default function Home() {
     }
   };
 
+  // One-time "Read right here in the app" reminder. Once per person (kept in the
+  // synced announcementsSeen list), never for people who already use Read mode on this
+  // device or in their first 3 days (onboarding just showed them), and only when
+  // nothing else is asking for attention on Home.
+  const readingHowToSeen = seenAnnouncements.includes(READING_HOWTO_ID);
+  const accountDays = user?.created_date ? (Date.now() - new Date(user.created_date).getTime()) / 86400000 : Infinity;
+  const readingHowToEligible = !!user && !readingHowToSeen && showReaderBadge
+    && accountDays >= 3
+    && user.tourStatus !== 'skipped' && !showNewPlansCard && !showRecapCard;
+  const homeIsClear = !selectedBook && !readerState && !showReminderPrompt && !planOpen && !planPreviewOpen && !showMarkAllConfirm;
+  const [showReadingHowTo, setShowReadingHowTo] = useState(false);
+  useEffect(() => {
+    if (!readingHowToEligible || !homeIsClear || showReadingHowTo) return undefined;
+    // Wait a moment after Home settles, then show only if no other popup is open.
+    const t = setTimeout(() => {
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      setShowReadingHowTo(true);
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [readingHowToEligible, homeIsClear, showReadingHowTo]);
+  const markReadingHowToSeen = () => {
+    setShowReadingHowTo(false);
+    if (readingHowToSeen) return;
+    const announcementsSeen = [...seenAnnouncements, READING_HOWTO_ID];
+    updateUser({ announcementsSeen });
+    base44.auth.updateMe({ announcementsSeen }).catch((error) => console.error('Failed to save announcement:', error));
+  };
+  const showMeReading = () => {
+    markReadingHowToSeen();
+    triggerHaptic('light');
+    setSelectedBook(recentBooks[0] || BIBLE_BOOKS.find((b) => b.name === 'John') || BIBLE_BOOKS[0]);
+    if (!isReadModeActive) handleToggleReadMode();
+  };
+
   if (isLoadingAuth) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -824,7 +862,13 @@ export default function Home() {
         )}
       </AnimatePresence>
 
-      <CheeredPopup blocked={showReminderPrompt || !!readerState || planOpen || planPreviewOpen} />
+      <CheeredPopup blocked={showReminderPrompt || !!readerState || planOpen || planPreviewOpen || showReadingHowTo} />
+
+      <AnimatePresence>
+        {showReadingHowTo && (
+          <ReadingHowTo key="reading-howto" onShowMe={showMeReading} onDismiss={markReadingHowToSeen} />
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {showReminderPrompt && (
