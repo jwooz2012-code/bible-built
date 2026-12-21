@@ -1,6 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { BookOpen, ChevronsDown, X } from 'lucide-react';
+import { triggerHaptic } from '@/components/utils/haptics';
+import { prefersReducedMotion } from '@/components/holiday/holidaySeason';
 
 // One-time reminder that the whole Bible can be read inside the app.
 // Home decides when it shows; this only draws it.
@@ -20,12 +22,18 @@ const STEPS = [
 
 export default function ReadingHowTo({ onShowMe, onDismiss }) {
   const cardRef = useRef(null);
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
+  const [calm] = React.useState(prefersReducedMotion); // no motion for reduced-motion settings
+  // Once, when it opens: focus the card (screen readers start there), a light buzz,
+  // and Escape closes it. Home refreshing underneath never pulls focus back.
   useEffect(() => {
-    cardRef.current?.focus({ preventScroll: true }); // screen readers start at the card
-    const onKey = (e) => { if (e.key === 'Escape') onDismiss(); };
+    cardRef.current?.focus({ preventScroll: true });
+    triggerHaptic('light');
+    const onKey = (e) => { if (e.key === 'Escape') dismissRef.current(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onDismiss]);
+  }, []);
 
   return (
     <motion.div
@@ -52,18 +60,45 @@ export default function ReadingHowTo({ onShowMe, onDismiss }) {
         <button onClick={onDismiss} className="absolute top-3 right-3 p-1.5 rounded-lg hover:bg-muted" aria-label="Close">
           <X className="w-4 h-4 text-muted-foreground" />
         </button>
-        <div className="w-11 h-11 rounded-2xl flex items-center justify-center mb-3" style={{ background: 'rgba(34,197,94,0.14)' }}>
-          <BookOpen className="w-5 h-5" style={{ color: '#16A34A' }} />
+        {/* The book opens, with a soft glow behind it */}
+        <div className="relative w-11 h-11 mb-3">
+          {!calm && (
+            <motion.span
+              className="absolute inset-0 rounded-2xl"
+              style={{ background: 'rgba(34,197,94,0.35)', filter: 'blur(10px)' }}
+              initial={{ opacity: 0, scale: 0.6 }}
+              animate={{ opacity: [0, 0.9, 0.35], scale: [0.6, 1.25, 1.05] }}
+              transition={{ duration: 1.4, delay: 0.15, ease: 'easeOut' }}
+              aria-hidden="true"
+            />
+          )}
+          <div className="relative w-11 h-11 rounded-2xl flex items-center justify-center" style={{ background: 'rgba(34,197,94,0.14)' }}>
+            <motion.span
+              className="flex"
+              style={{ transformOrigin: 'center' }}
+              initial={calm ? false : { scaleX: 0.15, rotate: -8, opacity: 0.4 }}
+              animate={{ scaleX: 1, rotate: 0, opacity: 1 }}
+              transition={{ type: 'spring', damping: 11, stiffness: 160, delay: 0.2 }}
+            >
+              <BookOpen className="w-5 h-5" style={{ color: '#16A34A' }} />
+            </motion.span>
+          </div>
         </div>
         <h2 id="reading-howto-title" className="text-lg font-bold text-foreground">Read right here in the app</h2>
         <p className="text-sm text-muted-foreground mt-0.5">Track your reading, or read the chapter itself. It's built in.</p>
 
         <ol className="mt-4 space-y-3">
-          {STEPS.map((s) => (
-            <li key={s.n} className="flex items-start gap-3">
+          {STEPS.map((s, i) => (
+            <motion.li
+              key={s.n}
+              className="flex items-start gap-3"
+              initial={calm ? false : { opacity: 0, x: -14 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 0.35 + i * 0.18, type: 'spring', damping: 22, stiffness: 260 }}
+            >
               <span className="shrink-0 w-6 h-6 rounded-full bg-muted text-foreground text-xs font-bold flex items-center justify-center">{s.n}</span>
               <span className="text-sm text-muted-foreground leading-snug pt-0.5">{s.text}</span>
-            </li>
+            </motion.li>
           ))}
         </ol>
 
