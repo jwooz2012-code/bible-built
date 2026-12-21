@@ -217,11 +217,11 @@ export default function FamilyFoundationsCard({ plan, allTimeLogs = [], todayKey
               }}
             />
           )}
-          <motion.div className="flex-1" whileTap={!isComplete ? { scale: 0.97 } : {}}>
+          <motion.div className="flex-1 min-w-0" whileTap={!isComplete ? { scale: 0.97 } : {}}>
             <Button
               onClick={(e) => { e.stopPropagation(); handleMark(); }}
               disabled={isComplete || isPending}
-              className="w-full transition-all duration-200"
+              className="w-full min-w-0 px-3 max-[359px]:text-[13px] transition-all duration-200"
               style={isComplete
                 ? { background: GREEN, color: '#fff', opacity: 1, cursor: 'default' }
                 : { background: accent, color: '#fff', boxShadow: `0 2px 8px color-mix(in srgb, ${accent} 35%, transparent)` }}

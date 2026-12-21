@@ -272,6 +272,7 @@ function ProgressPlanCard({
         <div className="flex items-center gap-0.5 -mr-1">
           <motion.button
             onClick={(e) => { e.stopPropagation(); triggerHaptic(); setViewOffset(v => v - 1); }}
+            aria-label="Previous day"
             whileTap={{ scale: 0.8 }}
             disabled={!canGoBack}
             className="p-1.5 rounded-md transition-colors"
@@ -280,6 +281,7 @@ function ProgressPlanCard({
           </motion.button>
           <motion.button
             onClick={(e) => { e.stopPropagation(); triggerHaptic(); setViewOffset(v => v + 1); }}
+            aria-label="Next day"
             whileTap={{ scale: 0.8 }}
             disabled={!canGoForward}
             className="p-1.5 rounded-md transition-colors"
@@ -288,6 +290,7 @@ function ProgressPlanCard({
           </motion.button>
           <motion.button
             onClick={(e) => { e.stopPropagation(); triggerHaptic(); onOpenPlanModal(); }}
+            aria-label="Change plan"
             whileTap={{ scale: 0.85, opacity: 0.6 }}
             className="p-1.5 rounded-md text-muted-foreground/60 hover:text-muted-foreground transition-colors">
             <Pencil className="w-3.5 h-3.5" />
@@ -342,11 +345,11 @@ function ProgressPlanCard({
           {onReadChapter && !isComplete && (
             <PlanReadButton accent={isViewingAhead ? aheadColor : 'hsl(25 95% 53%)'} label={`Read ${summary}`} onClick={handleRead} />
           )}
-          <motion.div className="flex-1" whileTap={!isComplete ? { scale: 0.97 } : {}}>
+          <motion.div className="flex-1 min-w-0" whileTap={!isComplete ? { scale: 0.97 } : {}}>
             <Button
               onClick={(e) => { e.stopPropagation(); handleComplete(); }}
               disabled={isComplete || isBusy}
-              className="w-full transition-all duration-200"
+              className="w-full min-w-0 px-3 max-[359px]:text-[13px] transition-all duration-200"
               style={isComplete ? {
                 background: successBg,
                 color: successFg,
