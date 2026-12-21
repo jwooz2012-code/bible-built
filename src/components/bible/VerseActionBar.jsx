@@ -1,10 +1,11 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { X, StickyNote, Copy, Eraser, Share2 } from 'lucide-react';
+import { X, StickyNote, Copy, Eraser, Share2, ChevronsDown } from 'lucide-react';
 import { HIGHLIGHT_COLORS } from '@/components/bible/hooks/useVerseMarks';
 
 // Bottom bar shown in the reader while verses are selected.
-export default function VerseActionBar({ refLabel, activeColor, canClear, onColor, onClear, onNote, onCopy, onShare, onClose }) {
+// onScrollFrom (optional): starts auto-scroll from the first selected verse.
+export default function VerseActionBar({ refLabel, activeColor, canClear, onColor, onClear, onNote, onCopy, onShare, onScrollFrom, onClose }) {
   return (
     <motion.div
       initial={{ y: 40, opacity: 0 }}
@@ -18,9 +19,21 @@ export default function VerseActionBar({ refLabel, activeColor, canClear, onColo
       <div className="max-w-2xl mx-auto">
         <div className="flex items-center justify-between mb-2">
           <span className="text-sm font-semibold text-foreground truncate">{refLabel}</span>
-          <button onClick={onClose} className="p-1.5 -mr-1.5 rounded-lg hover:bg-muted" aria-label="Done selecting">
-            <X className="w-4 h-4 text-muted-foreground" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {onScrollFrom && (
+              <button
+                onClick={onScrollFrom}
+                className="flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold text-primary hover:bg-primary/10"
+                data-scroll-from-here
+              >
+                <ChevronsDown className="w-3.5 h-3.5" />
+                Scroll from here
+              </button>
+            )}
+            <button onClick={onClose} className="p-1.5 -mr-1.5 rounded-lg hover:bg-muted" aria-label="Done selecting">
+              <X className="w-4 h-4 text-muted-foreground" />
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center justify-center gap-2 mb-3">
