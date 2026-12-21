@@ -75,7 +75,8 @@ export default function WeekView({ logs = [], tierColor, restDays = [], graceDay
               <motion.button
                 key={i}
                 whileTap={{ scale: 1.05 }}
-                onClick={() => navigate(createPageUrl('Calendar'))}
+                onClick={() => navigate(`${createPageUrl('Calendar')}?day=${dateKey}`)}
+                aria-label={`${date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}${hasActivity ? `, ${count} ${count === 1 ? 'chapter' : 'chapters'}` : isRestDay ? ', rest day' : isGraceDay ? ', grace day' : ''}. Open in Calendar`}
                 className="relative flex flex-col items-center justify-center rounded-xl py-1.5 px-1 gap-0.5 transition-colors border"
                 style={energyMode ? {
                   minHeight: 54,
