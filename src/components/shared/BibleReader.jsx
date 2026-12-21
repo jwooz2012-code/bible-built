@@ -726,7 +726,7 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
       >
         {/* Left: close */}
         <div className="w-10">
-          <button onClick={onClose} className="p-2 rounded-xl hover:bg-muted transition-colors">
+          <button onClick={onClose} className="p-2 rounded-xl hover:bg-muted transition-colors" aria-label="Close reader">
             <X className="w-5 h-5 text-foreground" />
           </button>
         </div>
@@ -736,6 +736,7 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
           <button
             onClick={handlePrevChapter}
             disabled={chapter <= 1}
+            aria-label="Previous chapter"
             className="p-1.5 rounded-lg hover:bg-muted disabled:opacity-30 transition-colors"
           >
             <ChevronLeft className="w-5 h-5 text-foreground" />
@@ -749,6 +750,7 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
           <button
             onClick={handleNextChapter}
             disabled={chapter >= book.chapters}
+            aria-label="Next chapter"
             className="p-1.5 rounded-lg hover:bg-muted disabled:opacity-30 transition-colors"
           >
             <ChevronRight className="w-5 h-5 text-foreground" />
@@ -1082,13 +1084,13 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
           <button
             onClick={handleMarkRead}
             disabled={isMarkingRead || isMarked || (!demoMode && !userId)}
-            className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-2xl font-semibold text-sm transition-all
+            className={`flex-1 min-w-0 whitespace-nowrap flex items-center justify-center gap-2 py-2 rounded-2xl font-semibold text-sm max-[359px]:text-[13px] transition-all
               ${isMarked
                 ? 'bg-green-500/20 text-green-600 border border-green-500/30'
                 : 'bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.98]'
               } disabled:opacity-60`}
           >
-            <BookOpen className="w-4 h-4" />
+            <BookOpen className="w-4 h-4 shrink-0 max-[359px]:hidden" />
             {isMarked ? 'Marked as Read ✓' : isMarkingRead ? 'Saving...' : 'Mark as Read'}
           </button>
           </motion.div>
