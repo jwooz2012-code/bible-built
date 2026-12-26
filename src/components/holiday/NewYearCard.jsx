@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { motion, useAnimationControls } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { triggerHaptic } from '@/components/utils/haptics';
@@ -8,6 +8,8 @@ import { useHolidayDecor, prefersReducedMotion, NEW_YEAR_COLORS } from './holida
 // place: a midnight sky with gold fireworks over the new year's number, and a
 // countdown, a greeting or a "fresh start" line, each with a verse.
 // Tap the fireworks for a burst of gold sparkles. Hidden when decorations are off.
+// On January 1, the first time Home opens on this device, a short fireworks show
+// bursts across the screen (once per year; skipped with reduced motion).
 
 // Firework bursts in a 120×130 box: center, radius, color.
 const BURSTS = [
@@ -73,6 +75,33 @@ export function newYearFor(date = new Date()) {
   return null;
 }
 
+const SHOW_KEY_PREFIX = 'bb_newyear_show_'; // + year: '1' once the New Year's Day show has played here
+
+// About three seconds of fireworks: bursts at different spots across the screen,
+// each a ring of gold stars with a soft fall. Returns a cancel function.
+export function fireworksShow() {
+  const spots = [
+    [0.25, 0.3, 0], [0.75, 0.25, 350], [0.5, 0.18, 750], [0.2, 0.45, 1150],
+    [0.8, 0.42, 1500], [0.45, 0.3, 1900], [0.65, 0.2, 2300], [0.35, 0.22, 2700],
+  ];
+  const timers = spots.map(([x, y, at]) => setTimeout(() => {
+    confetti({
+      particleCount: 70,
+      spread: 360,
+      startVelocity: 26,
+      gravity: 0.7,
+      decay: 0.92,
+      ticks: 170,
+      scalar: 0.9,
+      shapes: ['star', 'circle'],
+      colors: NEW_YEAR_COLORS,
+      origin: { x, y },
+      zIndex: 80,
+    });
+  }, at));
+  return () => timers.forEach(clearTimeout);
+}
+
 const NEW_THING = '“Behold, I will do a new thing; now it shall spring forth…” Isaiah 43:19';
 
 export default function NewYearCard({ date }) {
@@ -80,6 +109,23 @@ export default function NewYearCard({ date }) {
   const controls = useAnimationControls();
   const artRef = useRef(null);
   const info = newYearFor(date || new Date());
+  const kind = info?.kind;
+  const year = info?.year;
+
+  // New Year's Day: a one-time fireworks show, shortly after Home appears.
+  useEffect(() => {
+    if (!showNewYear || kind !== 'newyear' || prefersReducedMotion()) return undefined;
+    const key = SHOW_KEY_PREFIX + year;
+    try { if (localStorage.getItem(key)) return undefined; } catch { return undefined; }
+    let cancelShow = null;
+    const t = setTimeout(() => {
+      try { localStorage.setItem(key, '1'); } catch { /* private mode: it may play again */ }
+      triggerHaptic();
+      cancelShow = fireworksShow();
+    }, 700);
+    return () => { clearTimeout(t); cancelShow?.(); };
+  }, [showNewYear, kind, year]);
+
   if (!showNewYear || !info) return null;
 
   const celebrate = () => {
