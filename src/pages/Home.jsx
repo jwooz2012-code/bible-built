@@ -52,6 +52,7 @@ import { useChallengeAttempts, summarizeAttempts } from '@/components/challenge/
 import { getChallengeForBook, isBookComplete } from '@/data/challenges';
 import CheeredPopup from '@/components/community/CheeredPopup';
 import ChristmasCountdown from '@/components/holiday/ChristmasCountdown';
+import NewYearCard from '@/components/holiday/NewYearCard';
 import HomeSnow from '@/components/holiday/HomeSnow';
 import HomeGreeting from '@/components/home/HomeGreeting';
 import { restDaysOf, streakDaysDesc } from '@/components/streak/restDays';
@@ -655,6 +656,7 @@ export default function Home() {
             <WeekView logs={allTimeLogs} tierColor={getTier(currentStreak).color} restDays={restDays} graceDays={graceCoveredDates} ready={!isLoadingLogs} />
 
             <ChristmasCountdown />
+            <NewYearCard />
 
             <DailyTrivia logs={allTimeLogs} />
 

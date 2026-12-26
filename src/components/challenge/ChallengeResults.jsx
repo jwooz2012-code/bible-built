@@ -15,18 +15,18 @@ export default function ChallengeResults({ challenge, questions, answers, previo
   const missed = questions.filter((_, i) => !answers[i]);
   const bestMedalId = previousBest ? medalFor(previousBest.score, previousBest.total)?.id : null;
   // Only point to a medal the reader hasn't already earned.
-  const { showDecor } = useHolidayDecor();
+  const { showDecor, showNewYear } = useHolidayDecor();
   const nextMedal = [...MEDALS].reverse().find((m) => minScoreFor(m, total) > score && medalRank(m.id) > medalRank(bestMedalId));
 
   useEffect(() => {
     if (medal?.id !== 'gold') return;
     const end = Date.now() + 900;
     const burst = () => {
-      confetti(festiveConfetti({ particleCount: 40, spread: 70, startVelocity: 38, origin: { y: 0.35 }, colors: ['#FDE047', '#EAB308', '#22C55E', '#FFFFFF'] }, showDecor));
+      confetti(festiveConfetti({ particleCount: 40, spread: 70, startVelocity: 38, origin: { y: 0.35 }, colors: ['#FDE047', '#EAB308', '#22C55E', '#FFFFFF'] }, showDecor, showNewYear));
       if (Date.now() < end) setTimeout(burst, 250);
     };
     burst();
-  }, [medal?.id, showDecor]);
+  }, [medal?.id, showDecor, showNewYear]);
 
   const headline = medal?.id === 'gold' ? 'Perfect score!' : medal ? `${medal.label} medal!` : 'Keep studying';
 

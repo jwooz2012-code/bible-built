@@ -173,6 +173,19 @@
 .bb-star-glow {
   animation: bb-star-glow 2.4s ease-in-out infinite;
 }
+/* New Year card: each firework blooms, glows and fades, on a loop. */
+@keyframes bb-firework {
+  0% { transform: scale(0.35); opacity: 0; }
+  18% { transform: scale(1); opacity: 1; }
+  60% { transform: scale(1.06); opacity: 0.9; }
+  100% { transform: scale(1.12); opacity: 0; }
+}
+.bb-firework {
+  animation: bb-firework 2.6s ease-out infinite both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bb-firework { animation: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .bb-star-glow { animation: none; filter: drop-shadow(0 0 5px rgba(250, 204, 21, 0.9)); }
 }

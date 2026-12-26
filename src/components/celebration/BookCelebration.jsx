@@ -10,19 +10,19 @@ export default function BookCelebration({ data, onDismiss }) {
   const challenge = getChallengeForBook(bookName);
   const DURATION = 4500;
 
-  const { showDecor } = useHolidayDecor();
+  const { showDecor, showNewYear } = useHolidayDecor();
 
   useEffect(() => {
     const t = setTimeout(onDismiss, DURATION);
     return () => clearTimeout(t);
   }, [onDismiss]);
 
-  // Christmas season only: a small red, green and gold burst for finishing a book.
+  // Christmas and New Year seasons only: a small burst in season colors for finishing a book.
   useEffect(() => {
-    if (!showDecor) return;
+    if (!showDecor && !showNewYear) return;
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    confetti(festiveConfetti({ particleCount: 60, spread: 80, startVelocity: 32, origin: { y: 0.75 }, zIndex: 9999 }, true));
-  }, [showDecor]);
+    confetti(festiveConfetti({ particleCount: 60, spread: 80, startVelocity: 32, origin: { y: 0.75 }, zIndex: 9999 }, showDecor, showNewYear));
+  }, [showDecor, showNewYear]);
 
   return (
     <motion.div

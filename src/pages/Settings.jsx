@@ -264,7 +264,7 @@ export default function Settings() {
                       </div>
                       <div>
                         <p className="text-sm font-medium text-foreground">Holiday Decorations</p>
-                        <p className="text-[13px] text-muted-foreground">Christmas lights and countdown</p>
+                        <p className="text-[13px] text-muted-foreground">{holidayDecor.season === 'newyear' ? 'New Year card and gold confetti' : 'Christmas lights and countdown'}</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">

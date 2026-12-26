@@ -1,15 +1,22 @@
 import { useSyncExternalStore } from 'react';
 
-// Christmas decorations run from December 1 through January 6 (the twelfth day
-// of Christmas), in the reader's own time zone. Readers can turn them off in
-// Settings; the choice is remembered on this device.
+// Seasonal touches, in the reader's own time zone:
+// - Christmas: December 1–25 (tree card, lights, snow, Santa hats, candy stripes).
+// - New Year: December 26 – January 7 (New Year card, gold confetti).
+// Readers can turn both off with one switch in Settings; the choice is remembered
+// on this device.
 
 const STORAGE_KEY = 'bb_holiday_decor';
 const CHANGE_EVENT = 'bb-holiday-decor-change';
 
 export function isChristmasSeason(date = new Date()) {
+  return date.getMonth() === 11 && date.getDate() <= 25;
+}
+
+export function isNewYearSeason(date = new Date()) {
   const month = date.getMonth();
-  return month === 11 || (month === 0 && date.getDate() <= 6);
+  const day = date.getDate();
+  return (month === 11 && day >= 26) || (month === 0 && day <= 7);
 }
 
 // The year whose December the current season belongs to (Jan 1–6 count toward the previous December).
@@ -45,20 +52,31 @@ export function setHolidayDecorEnabled(enabled) {
   window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 
-// { inSeason, enabled, showDecor } — showDecor is what components should check.
+// { inSeason, season, enabled, showDecor, showNewYear }
+// showDecor: Christmas touches. showNewYear: New Year touches. inSeason: either one
+// (Settings shows the switch then). season: 'christmas' | 'newyear' | null.
 export function useHolidayDecor(date) {
   const enabled = useSyncExternalStore(subscribe, readEnabled, () => true);
-  const inSeason = isChristmasSeason(date);
-  return { inSeason, enabled, showDecor: inSeason && enabled };
+  const christmas = isChristmasSeason(date);
+  const newYear = isNewYearSeason(date);
+  return {
+    inSeason: christmas || newYear,
+    season: christmas ? 'christmas' : newYear ? 'newyear' : null,
+    enabled,
+    showDecor: christmas && enabled,
+    showNewYear: newYear && enabled,
+  };
 }
 
-// Confetti in Christmas colors, with a few stars mixed in. Pass the normal options;
-// outside the season (or with decorations off) they are returned unchanged.
+// Confetti in season colors, with stars mixed in. Pass the normal options; outside
+// the seasons (or with decorations off) they are returned unchanged.
 export const FESTIVE_COLORS = ['#DC2626', '#16A34A', '#EAB308', '#FFFFFF'];
+export const NEW_YEAR_COLORS = ['#FACC15', '#FDE68A', '#FFFFFF', '#CA8A04', '#BFDBFE'];
 
-export function festiveConfetti(options, showDecor) {
-  if (!showDecor) return options;
-  return { ...options, colors: FESTIVE_COLORS, shapes: ['star', 'circle', 'square'] };
+export function festiveConfetti(options, showDecor, showNewYear = false) {
+  if (showDecor) return { ...options, colors: FESTIVE_COLORS, shapes: ['star', 'circle', 'square'] };
+  if (showNewYear) return { ...options, colors: NEW_YEAR_COLORS, shapes: ['star', 'circle'] };
+  return options;
 }
 
 // Candy-cane stripes for progress bars. Inline style, so it wins over theme classes.
