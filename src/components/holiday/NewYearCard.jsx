@@ -2,12 +2,14 @@ import React, { useEffect, useRef } from 'react';
 import { motion, useAnimationControls } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { triggerHaptic } from '@/components/utils/haptics';
-import { useHolidayDecor, prefersReducedMotion, NEW_YEAR_COLORS } from './holidaySeason';
+import { useHolidayDecor, prefersReducedMotion } from './holidaySeason';
 
 // New Year card for Home, December 26 – January 7. It takes the Christmas tree's
 // place: a midnight sky with gold fireworks over the new year's number, and a
 // countdown, a greeting or a "fresh start" line, each with a verse.
-// Tap the fireworks for a burst of gold sparkles. Hidden when decorations are off.
+// Tap the fireworks for real firework bursts: rings of tiny glowing sparks that shoot
+// out, slow, fade and fall (no stars; those belong to the Christmas tree). Hidden when
+// decorations are off.
 // On January 1, the first time Home opens on this device, a short fireworks show
 // bursts across the screen (once per year; skipped with reduced motion).
 
@@ -77,28 +79,44 @@ export function newYearFor(date = new Date()) {
 
 const SHOW_KEY_PREFIX = 'bb_newyear_show_'; // + year: '1' once the New Year's Day show has played here
 
-// About three seconds of fireworks: bursts at different spots across the screen,
-// each a ring of gold stars with a soft fall. Returns a cancel function.
+const SPARK_COLORS = ['#FFFFFF', '#FEF3C7', '#FDE68A', '#FACC15', '#FB923C'];
+
+// One firework: a ring of tiny sparks that shoots out evenly, slows, fades and drifts
+// down, around a quick bright flash at its heart. x, y: 0–1 screen position.
+export function sparkBurst(x, y, size = 1) {
+  const base = { origin: { x, y }, zIndex: 80, flat: true, shapes: ['circle'], disableForReducedMotion: true };
+  confetti({
+    ...base,
+    particleCount: Math.round(70 * size),
+    spread: 360,
+    startVelocity: 26 * size,
+    decay: 0.9,
+    gravity: 0.55,
+    ticks: 95,
+    scalar: 0.5,
+    colors: SPARK_COLORS,
+  });
+  confetti({
+    ...base,
+    particleCount: Math.round(16 * size),
+    spread: 360,
+    startVelocity: 9 * size,
+    decay: 0.86,
+    gravity: 0.25,
+    ticks: 45,
+    scalar: 0.85,
+    colors: ['#FFFFFF', '#FEF3C7'],
+  });
+}
+
+// About three seconds of fireworks: bursts at different spots across the screen.
+// Returns a cancel function.
 export function fireworksShow() {
   const spots = [
     [0.25, 0.3, 0], [0.75, 0.25, 350], [0.5, 0.18, 750], [0.2, 0.45, 1150],
     [0.8, 0.42, 1500], [0.45, 0.3, 1900], [0.65, 0.2, 2300], [0.35, 0.22, 2700],
   ];
-  const timers = spots.map(([x, y, at]) => setTimeout(() => {
-    confetti({
-      particleCount: 70,
-      spread: 360,
-      startVelocity: 26,
-      gravity: 0.7,
-      decay: 0.92,
-      ticks: 170,
-      scalar: 0.9,
-      shapes: ['star', 'circle'],
-      colors: NEW_YEAR_COLORS,
-      origin: { x, y },
-      zIndex: 80,
-    });
-  }, at));
+  const timers = spots.map(([x, y, at], i) => setTimeout(() => sparkBurst(x, y, i % 3 === 2 ? 1.25 : 1), at));
   return () => timers.forEach(clearTimeout);
 }
 
@@ -108,6 +126,8 @@ export default function NewYearCard({ date }) {
   const { showNewYear } = useHolidayDecor(date);
   const controls = useAnimationControls();
   const artRef = useRef(null);
+  const tapTimers = useRef([]);
+  useEffect(() => () => tapTimers.current.forEach(clearTimeout), []);
   const info = newYearFor(date || new Date());
   const kind = info?.kind;
   const year = info?.year;
@@ -134,20 +154,13 @@ export default function NewYearCard({ date }) {
     controls.start({ scale: [1, 1.08, 0.97, 1], transition: { duration: 0.5 } });
     const rect = artRef.current?.getBoundingClientRect();
     if (!rect) return;
-    confetti({
-      particleCount: 40,
-      spread: 90,
-      startVelocity: 22,
-      gravity: 0.55,
-      ticks: 150,
-      scalar: 0.8,
-      shapes: ['star', 'circle'],
-      colors: NEW_YEAR_COLORS,
-      origin: {
-        x: (rect.left + rect.width / 2) / window.innerWidth,
-        y: (rect.top + rect.height * 0.35) / window.innerHeight,
-      },
-      zIndex: 60,
+    // Three quick bursts over the fireworks, a little apart, like a volley.
+    const cx = (rect.left + rect.width / 2) / window.innerWidth;
+    const cy = (rect.top + rect.height * 0.3) / window.innerHeight;
+    const dx = (rect.width * 0.28) / window.innerWidth;
+    const dy = (rect.height * 0.18) / window.innerHeight;
+    [[cx - dx, cy, 0, 0.8], [cx + dx, cy - dy, 230, 0.75], [cx, cy - dy * 0.4, 460, 1]].forEach(([x, y, at, size]) => {
+      tapTimers.current.push(setTimeout(() => sparkBurst(x, y, size), at));
     });
   };
 

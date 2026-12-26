@@ -13,9 +13,14 @@ import { rememberTriviaSeen } from './triviaSeen';
 // The link to a book's full challenge only shows once the reader has finished that book,
 // so challenges still unlock the way they always have. Once answered, the card can be closed
 // with its X, and it's gone the next time Home opens that day; tomorrow brings a new one.
+// From January 1, 2027 the questions come in a shared shuffled order, so none repeats
+// until every question has had its day (see triviaFor).
 
 const STORAGE_PREFIX = 'bb_trivia_';
 const ANSWER_KEY = /^bb_trivia_\d{4}-\d{2}-\d{2}$/;
+// "<dateKey>|<questionId>" for the last answer, so an answer is only shown on the
+// question it was given for (e.g. if a phone saved it under the earlier picking rule).
+const ANSWER_QID_KEY = 'bb_trivia_qid';
 
 // Saves today's answer (clearing earlier days', which are never shown again) and notes the
 // question as seen, so that book's challenge saves it for last.
@@ -25,6 +30,7 @@ function rememberAnswer(dateKey, questionId, index) {
       .filter((key) => ANSWER_KEY.test(key) && key !== STORAGE_PREFIX + dateKey)
       .forEach((key) => localStorage.removeItem(key));
     localStorage.setItem(STORAGE_PREFIX + dateKey, String(index));
+    localStorage.setItem(ANSWER_QID_KEY, `${dateKey}|${questionId}`);
   } catch {
     // Private mode etc.: the answer still shows for this visit.
   }
@@ -56,10 +62,51 @@ function seededRandom(seed) {
   };
 }
 
+// No-repeat order, from ROTATION_START: every question once, in a shuffled order everyone
+// shares, before any repeats. Each new round reshuffles, and the last RECENT_GAP questions
+// of one round are kept out of the first RECENT_GAP days of the next.
+const ROTATION_START = '2027-01-01';
+const RECENT_GAP = 30;
+const roundCache = new Map();
+
+function daysSince(startKey, dateKey) {
+  const utc = (k) => { const [y, m, d] = k.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.round((utc(dateKey) - utc(startKey)) / 86400000);
+}
+
+function roundOrder(round) {
+  if (roundCache.has(round)) return roundCache.get(round);
+  const rand = seededRandom(hashString(`trivia-round-${round}`));
+  const order = POOL.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  if (round > 0 && order.length > RECENT_GAP * 2) {
+    const recent = new Set(roundOrder(round - 1).slice(-RECENT_GAP));
+    let j = RECENT_GAP;
+    for (let i = 0; i < RECENT_GAP; i++) {
+      if (!recent.has(order[i])) continue;
+      while (j < order.length && recent.has(order[j])) j++;
+      if (j >= order.length) break;
+      [order[i], order[j]] = [order[j], order[i]];
+      j++;
+    }
+  }
+  roundCache.set(round, order);
+  return order;
+}
+
+function questionIndexFor(dateKey) {
+  const n = daysSince(ROTATION_START, dateKey);
+  if (n < 0) return hashString(`trivia-${dateKey}`) % POOL.length; // the earlier rule, before 2027
+  return roundOrder(Math.floor(n / POOL.length))[n % POOL.length];
+}
+
 export function triviaFor(dateKey) {
   if (!POOL.length) return null;
   const seed = hashString(`trivia-${dateKey}`);
-  const question = POOL[seed % POOL.length];
+  const question = POOL[questionIndexFor(dateKey)];
   const rand = seededRandom(seed);
   const order = question.choices.map((text, index) => ({ text, index }));
   for (let i = order.length - 1; i > 0; i--) {
@@ -76,10 +123,13 @@ function refLabel(question) {
   return `${book} ${chapter}:${verse}${to ? `-${to}` : ''}`;
 }
 
-function loadAnswer(dateKey) {
+function loadAnswer(dateKey, questionId) {
   try {
     const raw = localStorage.getItem(STORAGE_PREFIX + dateKey);
-    return raw === null ? null : Number(raw);
+    if (raw === null) return null;
+    const [savedDate, savedId] = (localStorage.getItem(ANSWER_QID_KEY) || '').split('|');
+    if (savedDate === dateKey && savedId && savedId !== questionId) return null; // saved for another question
+    return Number(raw);
   } catch {
     return null;
   }
@@ -89,9 +139,9 @@ export default function DailyTrivia({ logs = [] }) {
   const navigate = useNavigate();
   const dateKey = getDateKey();
   const trivia = useMemo(() => triviaFor(dateKey), [dateKey]);
-  const [picked, setPicked] = useState(() => loadAnswer(dateKey));
+  const [picked, setPicked] = useState(() => loadAnswer(dateKey, trivia?.question.id));
   // Already answered on an earlier visit today: nothing to show until tomorrow's question.
-  const [closed, setClosed] = useState(() => loadAnswer(dateKey) !== null);
+  const [closed, setClosed] = useState(() => loadAnswer(dateKey, trivia?.question.id) !== null);
   if (!trivia) return null;
 
   const { question, order } = trivia;
