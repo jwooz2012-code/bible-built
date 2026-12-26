@@ -4,7 +4,7 @@ import confetti from 'canvas-confetti';
 import { triggerHaptic } from '@/components/utils/haptics';
 import { useHolidayDecor, prefersReducedMotion } from './holidaySeason';
 
-// Christmas tree card for Home, December 1 – January 6. A fully decorated tree
+// Christmas tree card for Home, December 1–25 (the New Year card follows). A fully decorated tree
 // with twinkling lights and presents, next to a countdown to Christmas.
 // Tap the tree for a little shake of snow and stars. Hidden when decorations are off.
 

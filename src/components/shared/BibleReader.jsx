@@ -11,7 +11,7 @@ import { getDateKey } from '@/components/bible/utils/dateUtils';
 import { base44 } from '@/api/base44Client';
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
-import { useHolidayDecor, prefersReducedMotion } from '@/components/holiday/holidaySeason';
+import { useHolidayDecor, prefersReducedMotion, NEW_YEAR_COLORS } from '@/components/holiday/holidaySeason';
 import { triggerHaptic } from '@/components/utils/haptics';
 import { useChapterMarks, useVerseMarkActions, colorById, formatVerseRef } from '@/components/bible/hooks/useVerseMarks';
 import VerseActionBar from '@/components/bible/VerseActionBar';
@@ -160,7 +160,7 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
   const [versesFor, setVersesFor] = useState(null); // chapter id the verses on screen belong to
   const [fontSizeIdx, setFontSizeIdx] = useState(loadFontSizeIdx);
   const [pageThemeIdx, setPageThemeIdx] = useState(loadPageThemeIdx);
-  const { showDecor } = useHolidayDecor();
+  const { showDecor, showNewYear } = useHolidayDecor();
 
   const verseRefs = useRef([]);
   const scrollContainerRef = useRef(null);
@@ -285,8 +285,8 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
       setResumeVerse(chapterId, 0);
       if (isStillHere()) setIsMarked(true);
       if (!useSharedSave) toast.success('Chapter marked as read');
-      // Christmas season: a little burst of snow and stars from the button.
-      if (showDecor && !prefersReducedMotion()) {
+      // Christmas and New Year seasons: a little burst of stars from the button.
+      if ((showDecor || showNewYear) && !prefersReducedMotion()) {
         confetti({
           particleCount: 45,
           spread: 75,
@@ -295,7 +295,7 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
           ticks: 150,
           scalar: 0.85,
           shapes: ['star', 'circle'],
-          colors: ['#FFFFFF', '#FACC15', '#DC2626', '#16A34A', '#BFDBFE'],
+          colors: showDecor ? ['#FFFFFF', '#FACC15', '#DC2626', '#16A34A', '#BFDBFE'] : NEW_YEAR_COLORS,
           origin: { x: 0.5, y: 0.9 },
           zIndex: 100,
         });
@@ -307,7 +307,7 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
       if (isStillHere()) setIsMarkingRead(false);
       return false;
     }
-  }, [demoMode, userId, isMarkingRead, isMarked, book, chapter, chapterId, onMarkRead, markChapterRead, showDecor]);
+  }, [demoMode, userId, isMarkingRead, isMarked, book, chapter, chapterId, onMarkRead, markChapterRead, showDecor, showNewYear]);
 
   const handleMarkRead = useCallback(async () => {
     if (await markChapter()) setTimeout(() => onClose(), 600);

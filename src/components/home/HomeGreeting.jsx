@@ -25,11 +25,12 @@ export function streakLine({ readToday, currentStreak, restedToday = false }) {
 }
 
 export default function HomeGreeting({ user, readToday, currentStreak, restedToday = false }) {
-  const { showDecor } = useHolidayDecor();
+  const { showDecor, showNewYear } = useHolidayDecor();
   const now = new Date();
   const name = user?.displayName || user?.full_name?.split(' ')[0] || '';
   const isChristmasDay = showDecor && now.getMonth() === 11 && now.getDate() === 25;
-  const hello = isChristmasDay ? 'Merry Christmas' : greetingFor(now);
+  const isNewYearsDay = showNewYear && now.getMonth() === 0 && now.getDate() === 1;
+  const hello = isChristmasDay ? 'Merry Christmas' : isNewYearsDay ? 'Happy New Year' : greetingFor(now);
 
   return (
     <div className="mb-5" data-home-greeting>

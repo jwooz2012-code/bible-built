@@ -565,7 +565,7 @@ export default function YearRecap() {
   const location = useLocation();
   const { user } = useAuth();
   const userId = user?.id;
-  const { showDecor } = useHolidayDecor();
+  const { showDecor, showNewYear } = useHolidayDecor();
 
   const params = new URLSearchParams(location.search);
   const now = new Date();
@@ -640,10 +640,10 @@ export default function YearRecap() {
   useEffect(() => {
     if (!card?.confetti || prefersReducedMotion()) return undefined;
     const t = setTimeout(() => {
-      confetti(festiveConfetti({ particleCount: 90, spread: 80, startVelocity: 38, origin: { y: 0.35 }, zIndex: 80, disableForReducedMotion: true }, showDecor));
+      confetti(festiveConfetti({ particleCount: 90, spread: 80, startVelocity: 38, origin: { y: 0.35 }, zIndex: 80, disableForReducedMotion: true }, showDecor, showNewYear));
     }, 350);
     return () => clearTimeout(t);
-  }, [card?.id, card?.confetti, showDecor]);
+  }, [card?.id, card?.confetti, showDecor, showNewYear]);
 
   const next = useCallback(() => setIndex((i) => Math.min(i + 1, cards.length - 1)), [cards.length]);
   const prev = useCallback(() => setIndex((i) => Math.max(i - 1, 0)), []);
