@@ -1,20 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
 import NavigationTracker from '@/lib/NavigationTracker'
+import { Suspense, useEffect } from 'react';
 import { pagesConfig } from './pages.config'
-import Profile from './pages/Profile';
-import Social from './pages/Social';
-import Treasury from './pages/Treasury';
-import FeatureTour from '@/components/onboarding/FeatureTour';
-import ChallengePage from '@/components/challenge/ChallengePage';
-import GroupDetail from './pages/GroupDetail';
-import UserDetail from './pages/UserDetail';
-import MyHighlights from './pages/MyHighlights';
-import YearRecap from './pages/YearRecap';
 import { BrowserRouter as Router, Route, Routes, Navigate, useLocation } from 'react-router-dom';
 import PageNotFound from './lib/PageNotFound';
-import OnboardingFlow from './pages/OnboardingFlow';
-import ReadingTrackingIntro from './pages/ReadingTrackingIntro';
+import { lazyPage, preloadPages } from '@/lib/lazyPage';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import { CelebrationProvider } from '@/components/celebration/CelebrationContext';
@@ -22,18 +13,33 @@ import AuthRecoveryScreen from '@/components/auth/AuthRecoveryScreen';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import StartupScreen from '@/components/StartupScreen';
 import Login from '@/pages/Login';
-import Register from '@/pages/Register';
-import ForgotPassword from '@/pages/ForgotPassword';
-import ResetPassword from '@/pages/ResetPassword';
 import { loginPathFor } from '@/lib/authReturnTo';
+
+// Loaded on demand (Home and Log in stay in the startup code). See lazyPage.js.
+const Profile = lazyPage(() => import('./pages/Profile'));
+const Social = lazyPage(() => import('./pages/Social'));
+const Treasury = lazyPage(() => import('./pages/Treasury'));
+const FeatureTour = lazyPage(() => import('@/components/onboarding/FeatureTour'));
+const ChallengePage = lazyPage(() => import('@/components/challenge/ChallengePage'));
+const GroupDetail = lazyPage(() => import('./pages/GroupDetail'));
+const UserDetail = lazyPage(() => import('./pages/UserDetail'));
+const MyHighlights = lazyPage(() => import('./pages/MyHighlights'));
+const YearRecap = lazyPage(() => import('./pages/YearRecap'));
+const OnboardingFlow = lazyPage(() => import('./pages/OnboardingFlow'));
+const ReadingTrackingIntro = lazyPage(() => import('./pages/ReadingTrackingIntro'));
+const Register = lazyPage(() => import('@/pages/Register'));
+const ForgotPassword = lazyPage(() => import('@/pages/ForgotPassword'));
+const ResetPassword = lazyPage(() => import('@/pages/ResetPassword'));
 
 const { Pages, Layout, mainPage } = pagesConfig;
 const mainPageKey = mainPage ?? Object.keys(Pages)[0];
 const MainPage = mainPageKey ? Pages[mainPageKey] : <></>;
 
+// While a page's file is still arriving (rare: they're preloaded), the nav bar
+// stays and the page area is simply empty for that moment.
 const LayoutWrapper = ({ children, currentPageName }) => Layout ?
-  <Layout currentPageName={currentPageName}>{children}</Layout>
-  : <>{children}</>;
+  <Layout currentPageName={currentPageName}><Suspense fallback={null}>{children}</Suspense></Layout>
+  : <Suspense fallback={null}>{children}</Suspense>;
 
 // Signed-out visitors (e.g. someone opening a group invite link) go to Log in,
 // which brings them back to this page once they're in. A sign-in check that
@@ -49,6 +55,12 @@ const RedirectToLogin = () => {
 
 const AppInner = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, user, logout, retryAuth } = useAuth();
+  const ready = !isLoadingPublicSettings && !isLoadingAuth;
+
+  // Once the app is up, fetch the other pages quietly so tabs open instantly.
+  useEffect(() => {
+    if (ready) preloadPages();
+  }, [ready]);
 
   // Keep the branded startup screen up while checking app settings and sign-in
   if (isLoadingPublicSettings || isLoadingAuth) {
@@ -62,6 +74,7 @@ const AppInner = () => {
   const afterSetup = (element) => needsOnboarding ? <OnboardingFlow /> : element;
 
   return (
+    <Suspense fallback={<StartupScreen status="Opening Bible Built…" />}>
     <Routes>
       {/* Public auth routes */}
       <Route path="/login" element={<Login />} />
@@ -108,6 +121,7 @@ const AppInner = () => {
         <Route path="*" element={<PageNotFound />} />
       </Route>
     </Routes>
+    </Suspense>
   );
 };
 
@@ -117,7 +131,9 @@ function App() {
     <AuthProvider>
       <QueryClientProvider client={queryClientInstance}>
         <CelebrationProvider>
-          <Router>
+          {/* Navigations run as transitions, so the current page stays on screen
+              until the next one is ready instead of flashing empty. */}
+          <Router future={{ v7_startTransition: true }}>
             <NavigationTracker />
             <AppInner />
           </Router>
