@@ -41,7 +41,8 @@ export function useToggleChapterRead({ user, allLogs } = {}) {
 
       return createdLog;
     },
-    onMutate: ({ chapterId, userId, dateKey, timestamp, book, bookIndex, chapter, testament }) => {
+    // quiet: the reader shows its own "marked as read" card (with Undo), so skip the message.
+    onMutate: ({ chapterId, userId, dateKey, timestamp, book, bookIndex, chapter, testament, quiet }) => {
       // Instant visual feedback — fire event before the network call returns
       const optimisticLog = {
         id: `optimistic-${chapterId}-${Date.now()}`,
@@ -59,10 +60,12 @@ export function useToggleChapterRead({ user, allLogs } = {}) {
         detail: { chapterId, optimisticLog }
       }));
       // Show toast immediately with a stable ID so we can update it in-place
-      toast.success('Chapter marked as read ✓', {
-        id: `read-${chapterId}`,
-        duration: 4000,
-      });
+      if (!quiet) {
+        toast.success('Chapter marked as read ✓', {
+          id: `read-${chapterId}`,
+          duration: 4000,
+        });
+      }
       return { optimisticLog };
     },
     onSuccess: (createdLog, variables, context) => {
@@ -124,7 +127,7 @@ export function useToggleChapterRead({ user, allLogs } = {}) {
       });
 
       // Update the toast in-place with undo action (same ID)
-      toast.success('Chapter marked as read', {
+      if (!variables.quiet) toast.success('Chapter marked as read', {
         id: `read-${variables.chapterId}`,
         duration: 4000,
         action: {

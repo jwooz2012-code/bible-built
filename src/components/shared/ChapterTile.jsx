@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { triggerHaptic } from '@/components/utils/haptics';
 import { useTheme } from '@/components/ThemeProvider';
 
-export default function ChapterTile({ chapter, timesRead, onClick, disabled, chapterId, christmasStar = false }) {
+// lastRead: the chapter the reader was on when they left it; ringed so it's easy to find.
+export default function ChapterTile({ chapter, timesRead, onClick, disabled, chapterId, christmasStar = false, lastRead = false }) {
   const { energyMode, energyPalette, resolvedTheme } = useTheme();
   const [floaters, setFloaters] = useState([]);
 
@@ -62,11 +63,17 @@ export default function ChapterTile({ chapter, timesRead, onClick, disabled, cha
     <div className="relative">
     <motion.button
       whileTap={{ scale: disabled ? 1 : 0.95 }}
-      transition={{ duration: 0.15 }}
+      animate={lastRead ? { scale: [1, 1.1, 1] } : undefined}
+      transition={lastRead ? { duration: 0.5, delay: 0.45 } : { duration: 0.15 }}
       onClick={handleClick}
       disabled={disabled}
+      aria-label={lastRead ? `Chapter ${chapter}, where you left off` : undefined}
+      data-last-read={lastRead ? '' : undefined}
       className={`relative aspect-square w-full rounded-xl flex items-center justify-center transition-all border shadow-sm ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
-      style={energyMode ? getEnergyTileStyle() : getDefaultTileStyle()}>
+      style={{
+        ...(energyMode ? getEnergyTileStyle() : getDefaultTileStyle()),
+        ...(lastRead ? { outline: '2.5px solid hsl(var(--primary))', outlineOffset: '2px' } : {}),
+      }}>
 
       {timesRead >= 1 && (() => {
         // Color tiers: 1=black/white, 2=green, 3=purple, 4=orange, 5+=blue

@@ -96,6 +96,8 @@ export default function Home() {
   const [isReadModeActive, setIsReadModeActive] = useState(false);
   const [showMarkAllConfirm, setShowMarkAllConfirm] = useState(false);
   const [readerState, setReaderState] = useState(null); // { book, chapter }
+  // Where the reader was when it closed: ringed on the chapter grid, and scrolled to.
+  const [lastRead, setLastRead] = useState(null); // { bookIndex, chapter, at }
   const [optimisticLogs, setOptimisticLogs] = useState([]);
   // One-time discovery: show badge for new reader feature
   const [showReaderBadge, setShowReaderBadge] = useState(() => !localStorage.getItem('bb_reader_discovered'));
@@ -104,6 +106,16 @@ export default function Home() {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [selectedBook]);
+
+  // Back from the reader: bring the chapter they left off on into view (after the
+  // reader has slid away and any switch to the next book's chapters has happened).
+  useEffect(() => {
+    if (!lastRead || readerState) return undefined;
+    const t = setTimeout(() => {
+      document.querySelector('[data-last-read]')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 350);
+    return () => clearTimeout(t);
+  }, [lastRead, readerState]);
 
   useEffect(() => {
     const onHomeTap = () => {
@@ -826,6 +838,7 @@ export default function Home() {
                     chapterId={chapterId}
                     timesRead={chapterStats.timesRead}
                     christmasStar={showDecor && isChristmasChapter(selectedBook.index, chapter)}
+                    lastRead={lastRead?.bookIndex === selectedBook.index && lastRead.chapter === chapter}
                     onClick={() => handleChapterClick(selectedBook, chapter, chapterId)}
                     disabled={isMarkingRead || isUndoingRead}
                   />
@@ -866,8 +879,15 @@ export default function Home() {
             book={readerState.book}
             chapter={readerState.chapter}
             userId={userId}
-            onClose={() => setReaderState(null)}
+            onClose={(where) => {
+              setReaderState(null);
+              if (!where?.book) return;
+              setLastRead({ bookIndex: where.book.index, chapter: where.chapter, at: Date.now() });
+              // Read on into the next book: show that book's chapters.
+              if (selectedBook && where.book.index !== selectedBook.index) setSelectedBook(where.book);
+            }}
             markChapterRead={markRead}
+            undoChapterRead={undoRead}
             planChapters={readerState.planChapters || readerPlanChapters}
           />
         )}

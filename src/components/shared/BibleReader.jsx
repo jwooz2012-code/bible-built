@@ -2,7 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMe
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X, ChevronLeft, ChevronRight, Play, Pause,
-  BookOpen, StickyNote, ChevronsDown, Minus, Plus, RotateCcw
+  BookOpen, StickyNote, ChevronsDown, Minus, Plus, RotateCcw, Check
 } from 'lucide-react';
 import { fetchChapter, prefetchChapter } from '@/components/bible/utils/readerUtils';
 import { generateChapterId, BIBLE_BOOKS } from '@/components/bible/bibleData';
@@ -137,7 +137,9 @@ function verseIndexAtLine(items, line) {
  *   book       — { name, index, testament, chapters } from BIBLE_BOOKS
  *   chapter    — chapter number (1-based)
  *   userId     — for marking chapters read
- *   onClose    — dismiss callback
+ *   onClose    — dismiss callback; called with { book, chapter } (where the reader is now)
+ *   undoChapterRead — optional ({ userId, chapterId }) => Promise; adds Undo to the
+ *                "marked as read" card (the shared save's own message is skipped then)
  *   onMarkRead — called with { book, chapter, chapterId, testament } after logging
  *   markChapterRead — optional: the page's shared save (useToggleChapterRead's markRead).
  *                 When given, the page's chapter tiles update at once, like tapping a tile.
@@ -147,7 +149,7 @@ function verseIndexAtLine(items, line) {
  *
  * Tapping verses selects them for highlighting, notes, or copying (private to the user).
  */
-export default function BibleReader({ book: initialBook, chapter: initialChapter, userId, onClose, onMarkRead, markChapterRead, demoMode = false, initialVerse, planChapters }) {
+export default function BibleReader({ book: initialBook, chapter: initialChapter, userId, onClose, onMarkRead, markChapterRead, undoChapterRead, demoMode = false, initialVerse, planChapters }) {
   // The book can change inside the reader ("Up next" can go on to the next book).
   const [book, setBook] = useState(initialBook);
   const [chapter, setChapter] = useState(initialChapter);
@@ -178,6 +180,9 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
   const noteKeyRef = useRef(null);
   const scrolledToInitialVerse = useRef(false);
   const [upNext, setUpNext] = useState(false);          // the end-of-chapter "Up next" card
+  const [doneCard, setDoneCard] = useState(false);      // after Mark as Read: Continue / Back
+  const [undoing, setUndoing] = useState(false);
+  const saveRef = useRef(null);                         // { chapterId, promise } of the last shared save
   const [resumeNote, setResumeNote] = useState(null);   // verse number we picked up at
   const pendingStartRef = useRef(false);                // start auto-scroll once the next chapter loads
   const afterLoadForRef = useRef(null);                 // chapter the after-load step already ran for
@@ -195,6 +200,7 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
     setIsMarked(false);
     setIsMarkingRead(false);
     setUpNext(false);
+    setDoneCard(false);
     setResumeNote(null);
     afterLoadForRef.current = null;
     if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0;
@@ -246,7 +252,8 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
         // (with Undo), celebrations and XP come from the shared save. If it fails, that save
         // shows the error and puts the tile back.
         const now = new Date();
-        markChapterRead({
+        const promise = markChapterRead({
+          quiet: !!undoChapterRead, // the "marked as read" card says it, with Undo
           userId,
           dateKey: getDateKey(now),
           timestamp: now.toISOString(),
@@ -259,7 +266,9 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
           if (!isStillHere()) return;
           setIsMarked(false);
           setIsMarkingRead(false);
+          setDoneCard(false);
         });
+        saveRef.current = { chapterId, promise };
       } else if (!demoMode) {
         const now = new Date();
         const dateKey = getDateKey(now);
@@ -284,7 +293,8 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
       markedIdsRef.current.add(chapterId);
       setResumeVerse(chapterId, 0);
       if (isStillHere()) setIsMarked(true);
-      if (!useSharedSave) toast.success('Chapter marked as read');
+      // The "marked as read" card says it; the onboarding demo has no card.
+      if (demoMode) toast.success('Chapter marked as read');
       // Christmas and New Year seasons: a little burst of stars from the button.
       if ((showDecor || showNewYear) && !prefersReducedMotion()) {
         confetti({
@@ -307,11 +317,43 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
       if (isStillHere()) setIsMarkingRead(false);
       return false;
     }
-  }, [demoMode, userId, isMarkingRead, isMarked, book, chapter, chapterId, onMarkRead, markChapterRead, showDecor, showNewYear]);
+  }, [demoMode, userId, isMarkingRead, isMarked, book, chapter, chapterId, onMarkRead, markChapterRead, undoChapterRead, showDecor, showNewYear]);
 
+  // Leave the reader, telling the page where the reader is now (it may have moved on
+  // to later chapters), so it can show that chapter as where they left off.
+  const leave = useCallback(() => onClose?.({ book, chapter }), [onClose, book, chapter]);
+
+  // Undo from the card: waits for the save to finish first, then removes it.
+  const canUndo = !!undoChapterRead && !demoMode && !!markChapterRead;
+  const undoMark = useCallback(async () => {
+    if (!canUndo || undoing) return;
+    const forId = chapterId;
+    setUndoing(true);
+    try {
+      if (saveRef.current?.chapterId === forId) await saveRef.current.promise;
+      await undoChapterRead({ userId, chapterId: forId });
+      markedIdsRef.current.delete(forId);
+      if (chapterIdRef.current === forId) {
+        setIsMarked(false);
+        setIsMarkingRead(false); // ready to mark again
+        setDoneCard(false);
+      }
+      triggerHaptic('light'); // the undo itself shows "Chapter unmarked"
+    } catch {
+      // The save or undo shows its own error message.
+    } finally {
+      setUndoing(false);
+    }
+  }, [canUndo, undoing, chapterId, undoChapterRead, userId]);
+
+  // Mark as Read keeps the reader open and offers what's next: continue to the next
+  // chapter, or go back to the book's chapters. (The onboarding demo still closes.)
   const handleMarkRead = useCallback(async () => {
-    if (await markChapter()) setTimeout(() => onClose(), 600);
-  }, [markChapter, onClose]);
+    if (!(await markChapter())) return;
+    if (demoMode) { setTimeout(() => leave(), 600); return; }
+    setUpNext(false);
+    setDoneCard(true);
+  }, [markChapter, demoMode, leave]);
 
   // What comes after this chapter: the plan's next chapter when this one is part of
   // the plan day being read, otherwise the next chapter of the Bible.
@@ -523,6 +565,7 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
   useEffect(() => {
     if (!autoScroll.active) return;
     setUpNext(false);
+    setDoneCard(false);
     setResumeNote(null);
   }, [autoScroll.active]);
   // A light haptic tap whenever it pauses or resumes, however that happened
@@ -561,12 +604,14 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
     return () => clearTimeout(t);
   }, [endedCount]); // only when it reaches the end
 
-  // Go to the next chapter and keep scrolling once it has loaded.
-  const goToNext = useCallback(() => {
+  // Go to the next chapter. From the end-of-chapter card, keep auto-scrolling once it
+  // has loaded; after Mark as Read (keepScrolling false), just open it at the top.
+  const goToNext = useCallback(({ keepScrolling = true } = {}) => {
     if (!nextTarget) return;
     triggerHaptic('light');
-    pendingStartRef.current = true;
+    pendingStartRef.current = keepScrolling;
     setUpNext(false);
+    setDoneCard(false);
     if (nextTarget.book.index !== book.index) setBook(nextTarget.book);
     setChapter(nextTarget.chapter);
   }, [nextTarget, book.index]);
@@ -725,7 +770,7 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
       >
         {/* Left: close */}
         <div className="w-10">
-          <button onClick={onClose} className="p-2 rounded-xl hover:bg-muted transition-colors" aria-label="Close reader">
+          <button onClick={leave} className="p-2 rounded-xl hover:bg-muted transition-colors" aria-label="Close reader">
             <X className="w-5 h-5 text-foreground" />
           </button>
         </div>
@@ -793,7 +838,7 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
         style={{
           overscrollBehavior: 'contain',
           paddingTop: bars.top + 16,
-          paddingBottom: bars.bottom + (upNext ? 150 : autoScroll.active ? 80 : 8),
+          paddingBottom: bars.bottom + (upNext || doneCard ? 150 : autoScroll.active ? 80 : 8),
         }}
       >
         {isLoading && (
@@ -939,8 +984,70 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
 
         {/* ── End of the chapter: what's next ── */}
         <AnimatePresence>
-          {upNext && nextTarget && !autoScroll.active && selectedVerses.length === 0 && (
+          {doneCard && !autoScroll.active && selectedVerses.length === 0 ? (
             <motion.div
+              key="done"
+              initial={{ y: 16, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 16, opacity: 0 }}
+              transition={{ type: 'spring', damping: 26, stiffness: 320 }}
+              className="absolute bottom-3 inset-x-0 mx-auto w-[min(24rem,calc(100%-2rem))] rounded-2xl bg-card/95 backdrop-blur border border-border shadow-lg p-3"
+              role="region"
+              aria-label="Chapter marked as read"
+              data-done-card
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 pl-0.5 flex items-center gap-2">
+                  <span className="shrink-0 w-6 h-6 rounded-full bg-green-500/15 text-green-600 flex items-center justify-center">
+                    <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                  </span>
+                  <p className="text-[15px] font-semibold text-foreground truncate" data-done-title>
+                    {book.name} {chapter} marked as read
+                  </p>
+                </div>
+                <div className="flex items-center shrink-0 -mr-1 -mt-0.5">
+                  {canUndo && (
+                    <button
+                      onClick={undoMark}
+                      disabled={undoing}
+                      className="px-2 py-1 rounded-lg text-[13px] font-semibold text-muted-foreground hover:bg-muted disabled:opacity-50"
+                      data-done-undo
+                    >
+                      {undoing ? 'Undoing…' : 'Undo'}
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setDoneCard(false)}
+                    className="p-1.5 rounded-lg hover:bg-muted"
+                    aria-label="Stay on this chapter"
+                  >
+                    <X className="w-4 h-4 text-muted-foreground" />
+                  </button>
+                </div>
+              </div>
+              <div className="mt-2.5 flex gap-2">
+                {nextTarget && (
+                  <button
+                    onClick={() => goToNext({ keepScrolling: false })}
+                    className="flex-1 min-w-0 h-10 flex items-center justify-center gap-1 rounded-xl bg-primary text-primary-foreground text-sm font-semibold active:scale-[0.98] transition-transform"
+                    data-done-continue
+                  >
+                    <span className="truncate">Continue to {nextTarget.book.name} {nextTarget.chapter}</span>
+                    <ChevronRight className="w-4 h-4 shrink-0" />
+                  </button>
+                )}
+                <button
+                  onClick={leave}
+                  className={`h-10 px-4 rounded-xl text-sm font-semibold active:scale-[0.98] transition-transform ${nextTarget ? 'bg-muted text-foreground shrink-0' : 'flex-1 bg-primary text-primary-foreground'}`}
+                  data-done-back
+                >
+                  Back to {book.name}
+                </button>
+              </div>
+            </motion.div>
+          ) : upNext && nextTarget && !autoScroll.active && selectedVerses.length === 0 && (
+            <motion.div
+              key="up-next"
               initial={{ y: 16, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 16, opacity: 0 }}
@@ -979,7 +1086,7 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
                       {isMarkingRead ? 'Saving...' : 'Mark Read & Continue'}
                     </button>
                     <button
-                      onClick={goToNext}
+                      onClick={() => goToNext()}
                       disabled={isMarkingRead}
                       className="h-10 px-4 rounded-xl bg-muted text-foreground text-sm font-semibold active:scale-[0.98] transition-transform disabled:opacity-60"
                       data-up-next-continue
@@ -989,7 +1096,7 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
                   </>
                 ) : (
                   <button
-                    onClick={goToNext}
+                    onClick={() => goToNext()}
                     className="flex-1 h-10 flex items-center justify-center gap-1 rounded-xl bg-primary text-primary-foreground text-sm font-semibold active:scale-[0.98] transition-transform"
                     data-up-next-continue
                   >
