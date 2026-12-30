@@ -18,8 +18,14 @@ export function shouldShowNotificationPrompt() {
   return Date.now() - lastShown >= HOURS_24;
 }
 
+// Daily push reminders aren't launched yet, so Home doesn't ask people to turn them on.
+// Set to true when they are (and turn on the "Daily Push Reminders" workflow in Base44).
+// Nothing saved on phones changes while it's off, so the pop-up works as before once on.
+export const REMINDERS_LIVE = false;
+
 /** Like shouldShowNotificationPrompt, but also skips when the device has already granted or blocked permission. */
 export function canAskForReminders() {
+  if (!REMINDERS_LIVE) return false;
   if (!shouldShowNotificationPrompt()) return false;
   if (window.OneSignal?.Notifications?.permission === true) return false;
   if (typeof Notification !== 'undefined' && Notification.permission !== 'default') return false;
