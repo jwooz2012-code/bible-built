@@ -19,10 +19,11 @@ import { shareVerseImage } from '@/components/bible/shareVerseImage';
 import VerseNoteSheet from '@/components/bible/VerseNoteSheet';
 import { useAutoScroll, AUTO_SCROLL_SPEEDS } from '@/components/bible/hooks/useAutoScroll';
 
-// Verse text sizes (px): 22 by default, A+ goes up to 26. Remembered per device.
-const FONT_SIZES = ['text-[18px]', 'text-[20px]', 'text-[22px]', 'text-[24px]', 'text-[26px]'];
-const FONT_SIZE_PX = [18, 20, 22, 24, 26];
-const DEFAULT_FONT_SIZE_IDX = 2;
+// Verse text sizes (px): 22 by default (the smallest), A+ goes up to 30. Remembered
+// per device. A size saved before 18 and 20 were dropped opens at 22.
+const FONT_SIZES = ['text-[22px]', 'text-[24px]', 'text-[26px]', 'text-[28px]', 'text-[30px]'];
+const FONT_SIZE_PX = [22, 24, 26, 28, 30];
+const DEFAULT_FONT_SIZE_IDX = 0;
 const FONT_SIZE_KEY = 'bb_reader_font_px';
 
 function loadFontSizeIdx() {
@@ -869,10 +870,11 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
                   data-verse={verse.number}
                   data-selected={isSelected || undefined}
                   data-follow={followIdx === idx || undefined}
-                  className={`${fontSize} font-serif leading-[1.7] mb-3 rounded-md px-2 -mx-2 transition-[color,background-color,opacity] duration-300 ${
+                  // Follow-along: the bar and brightness crossfade slowly from verse to verse.
+                  className={`${fontSize} font-serif leading-[1.7] mb-3 rounded-md px-2 -mx-2 relative transition-[color,background-color,opacity] duration-700 ease-out before:content-[''] before:absolute before:-left-1.5 before:top-2 before:bottom-2 before:w-[3px] before:rounded-full before:bg-primary before:transition-opacity before:duration-700 before:ease-out ${
                     followIdx === idx
-                        ? "text-foreground relative before:content-[''] before:absolute before:-left-1.5 before:top-2 before:bottom-2 before:w-[3px] before:rounded-full before:bg-primary"
-                        : followIdx >= 0 ? 'text-foreground/90 opacity-[0.62]' : 'text-foreground/90'
+                        ? 'text-foreground before:opacity-100'
+                        : followIdx >= 0 ? 'text-foreground/90 opacity-[0.72] before:opacity-0' : 'text-foreground/90 before:opacity-0'
                   } ${isSelected ? 'underline decoration-dotted decoration-2 underline-offset-[6px] decoration-primary' : ''} ${canMark ? 'cursor-pointer' : ''}`}
                   style={color ? { backgroundColor: color.bg } : undefined}
                 >

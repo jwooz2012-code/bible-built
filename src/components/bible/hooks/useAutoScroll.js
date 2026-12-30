@@ -9,7 +9,9 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 // - Dragging the page (or a mouse wheel) just holds it; it picks back up shortly
 //   after they let go, from wherever they left the page.
 // - A follow-along marker tracks the verse crossing the reading line, about a
-//   third of the way down. It only reads positions on scroll; nothing is saved.
+//   third of the way down. It moves on to the next verse only once that verse's
+//   first line or so has passed the line, so it doesn't leave a verse while
+//   they're still finishing it. It only reads positions on scroll; nothing is saved.
 // - `blocked` pauses it while something else needs the screen (verse actions, notes).
 // - It also estimates the time left in the chapter at the current speed.
 // - It stops by itself at the end of the chapter.
@@ -28,6 +30,7 @@ const CONTROLS_MS = 2500;
 const READING_LINE = 0.33; // fraction of the screen height
 const RAMP_MS = 800;        // starts and resumes ease up to full speed over this long
 const TAP_MAX_MOVE = 10;   // px a finger can move and still count as a tap
+const FOLLOW_LEAD_LINES = 1.5; // the marker moves on once this many lines of the next verse have passed
 
 function loadSpeedIdx() {
   try {
@@ -45,12 +48,19 @@ const isAtEnd = (el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
 // any bars laid over the text). Near the top the line starts at the top edge, and
 // near the end it slides to the bottom, so the first and last verses each get
 // their turn even though they never reach the middle of the screen.
-function verseAtReadingLine(el, items, insets) {
+// lead: how far (px) past the line a verse's top must be before it takes over.
+function verseAtReadingLine(el, items, insets, lead = 0) {
   const top = insets?.top || 0;
   const h = Math.max(1, el.clientHeight - top - (insets?.bottom || 0));
-  const remaining = el.scrollHeight - el.clientHeight - el.scrollTop;
-  const offset = Math.min(h - 1, Math.min(el.scrollTop, h * READING_LINE) + Math.max(0, h * (1 - READING_LINE) - remaining));
-  const line = el.getBoundingClientRect().top + top + offset;
+  const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+  const remaining = maxScroll - el.scrollTop;
+  // A chapter shorter than two screens (Psalm 23) scrolls too little for both ends
+  // to play out; there the line walks evenly from top to bottom so verse 1 gets its turn too.
+  const offset = Math.min(h - 1, maxScroll < h
+    ? (h - 1) * (maxScroll ? el.scrollTop / maxScroll : 0)
+    : Math.min(el.scrollTop, h * READING_LINE) + Math.max(0, h * (1 - READING_LINE) - remaining));
+  // At the very end there's no more scrolling to bring the last verse past the line.
+  const line = el.getBoundingClientRect().top + top + offset - (remaining > 2 ? lead : 0);
   // Binary search: the last verse whose top is at or above the line.
   let lo = 0;
   let hi = items.length - 1;
@@ -218,7 +228,7 @@ export function useAutoScroll(containerRef, { fontPx = BASE_FONT_PX, blocked = f
     let raf = 0;
     const update = () => {
       raf = 0;
-      setFocusIdx(verseAtReadingLine(el, items, insetsRef.current));
+      setFocusIdx(verseAtReadingLine(el, items, insetsRef.current, fontPx * 1.7 * FOLLOW_LEAD_LINES));
       const secs = Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop) / Math.max(1, speedRef.current);
       setMinutesLeft(secs < 60 ? 0 : Math.max(1, Math.round(secs / 60)));
     };
