@@ -1001,7 +1001,7 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
                   <span className="shrink-0 w-6 h-6 rounded-full bg-green-500/15 text-green-600 flex items-center justify-center">
                     <Check className="w-3.5 h-3.5" strokeWidth={3} />
                   </span>
-                  <p className="text-[15px] font-semibold text-foreground truncate" data-done-title>
+                  <p className="text-[15px] font-semibold text-foreground leading-snug" data-done-title>
                     {book.name} {chapter} marked as read
                   </p>
                 </div>
@@ -1025,24 +1025,28 @@ export default function BibleReader({ book: initialBook, chapter: initialChapter
                   </button>
                 </div>
               </div>
-              <div className="mt-2.5 flex gap-2">
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                {/* Back on the left, forward on the right (like the ‹ › arrows above). Each
+                    keeps its full label; when both don't fit on one row they stack. */}
+                <button
+                  onClick={leave}
+                  aria-label={`Back to ${book.name}`}
+                  className={`h-10 pl-2.5 pr-4 flex items-center justify-center gap-0.5 rounded-xl text-sm font-semibold whitespace-nowrap active:scale-[0.98] transition-transform ${nextTarget ? 'bg-muted text-foreground grow' : 'flex-1 bg-primary text-primary-foreground'}`}
+                  data-done-back
+                >
+                  <ChevronLeft className="w-4 h-4 shrink-0" />
+                  {nextTarget ? book.name : `Back to ${book.name}`}
+                </button>
                 {nextTarget && (
                   <button
                     onClick={() => goToNext({ keepScrolling: false })}
-                    className="flex-1 min-w-0 h-10 flex items-center justify-center gap-1 rounded-xl bg-primary text-primary-foreground text-sm font-semibold active:scale-[0.98] transition-transform"
+                    className="grow-[2] basis-auto h-10 pl-4 pr-2.5 flex items-center justify-center gap-1 rounded-xl bg-primary text-primary-foreground text-sm font-semibold whitespace-nowrap active:scale-[0.98] transition-transform"
                     data-done-continue
                   >
-                    <span className="truncate">Continue to {nextTarget.book.name} {nextTarget.chapter}</span>
+                    <span>Continue to {nextTarget.book.name} {nextTarget.chapter}</span>
                     <ChevronRight className="w-4 h-4 shrink-0" />
                   </button>
                 )}
-                <button
-                  onClick={leave}
-                  className={`h-10 px-4 rounded-xl text-sm font-semibold active:scale-[0.98] transition-transform ${nextTarget ? 'bg-muted text-foreground shrink-0' : 'flex-1 bg-primary text-primary-foreground'}`}
-                  data-done-back
-                >
-                  Back to {book.name}
-                </button>
               </div>
             </motion.div>
           ) : upNext && nextTarget && !autoScroll.active && selectedVerses.length === 0 && (
