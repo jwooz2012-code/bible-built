@@ -8,6 +8,7 @@ import CelebrationRenderer from '@/components/celebration/CelebrationRenderer';
 import ChristmasLights from '@/components/holiday/ChristmasLights';
 import { useAuth } from '@/lib/AuthContext';
 import { useNotifications } from '@/components/notifications/useNotifications';
+import { useOneSignalLink } from '@/components/notifications/useOneSignalLink';
 
 export default function Layout({ children }) {
   const location = useLocation();
@@ -15,6 +16,7 @@ export default function Layout({ children }) {
   const currentPath = location.pathname;
   const { user } = useAuth();
   const { unreadCount } = useNotifications(user?.id);
+  useOneSignalLink(user?.id); // so daily reminders reach this phone
 
   useEffect(() => {
     if (location.pathname === "/") {
