@@ -131,7 +131,7 @@ export default function BookViewToggle({ view, onChange, year }) {
   );
 }
 
-export function YearViewTip({ year, onDismiss }) {
+export function YearViewTip({ year, lastYearChapters = 0, onDismiss }) {
   return (
     <div
       className="relative mb-3 rounded-2xl px-4 py-3 pr-10 text-sm"
@@ -139,7 +139,9 @@ export function YearViewTip({ year, onDismiss }) {
     >
       <p className="font-semibold text-foreground">New year, fresh start! 🌱</p>
       <p className="text-muted-foreground mt-0.5">
-        Your books start over in {year} view. Your lifetime progress is safe in All Time.
+        {lastYearChapters > 0
+          ? `You read ${lastYearChapters.toLocaleString()} ${lastYearChapters === 1 ? 'chapter' : 'chapters'} in ${year - 1}. They're all safe in All Time, and your ${year} books start fresh.`
+          : `Your books start over in ${year} view. Your lifetime progress is safe in All Time.`}
       </p>
       <button
         type="button"
