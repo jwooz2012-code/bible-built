@@ -41,6 +41,7 @@ const WEEKLY_QUOTES = [
 export default function Calendar() {
   const { energyMode, energyPalette, resolvedTheme } = useTheme();
   const { user, isLoadingAuth } = useAuth();
+  const isNewAccount = !!user?.created_date && Date.now() - new Date(user.created_date).getTime() < 14 * 86400000;
   // Opened from a day on Home's "This Week" row (?day=YYYY-MM-DD): show that day's month
   // with the day already open. Read once on arrival.
   const location = useLocation();
@@ -288,7 +289,8 @@ export default function Calendar() {
           <div className="flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 mb-3" style={{ background: 'rgba(14,165,233,0.08)', border: '1px solid rgba(14,165,233,0.22)' }} data-rest-intro>
             <span className="text-base leading-5">🌿</span>
             <p className="flex-1 text-[13px] leading-5 text-muted-foreground">
-              <span className="font-semibold text-foreground">New: </span>Took a rest day? Tap that day to mark it. It counts toward your streak.
+              {/* "New" only means something to people who were here before it. */}
+              {!isNewAccount && <span className="font-semibold text-foreground">New: </span>}Took a rest day? Tap that day to mark it. It counts toward your streak.
             </p>
             <button type="button" aria-label="Dismiss" onClick={dismissRestIntro} className="p-1 -m-1 text-muted-foreground/60 hover:text-muted-foreground">
               <X className="w-4 h-4" />

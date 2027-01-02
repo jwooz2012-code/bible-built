@@ -59,6 +59,7 @@ import { restDaysOf, streakDaysDesc } from '@/components/streak/restDays';
 import DailyTrivia from '@/components/home/DailyTrivia';
 import { useHolidayDecor, isChristmasChapter, bookHasChristmasChapters } from '@/components/holiday/holidaySeason';
 import RecapEntryCard from '@/components/recap/RecapEntryCard';
+import WelcomeCard, { WELCOME_DISMISSED_KEY } from '@/components/home/WelcomeCard';
 import BookViewToggle, { useBookView, useYearViewTip, YearViewTip } from '@/components/home/BookViewToggle';
 import { recapYearFor, showRecapOnHome, recapAnnouncementId } from '@/components/recap/recapData';
 import { usePlanDays } from '@/components/bible/hooks/usePlanDays';
@@ -234,6 +235,44 @@ export default function Home() {
   const today = getDateKey();
   const { data: todayLogs = [] } = useDayReadingLogs(userId, today);
   const { data: allTimeLogs = [], isLoading: isLoadingLogs } = useReadingLogsRange(userId, '2000-01-01', '2099-12-31');
+
+  // Someone who read before this year has a "last year" worth switching to; someone
+  // new doesn't, so they never see the year switch or the fresh-start tip (both
+  // views would be identical). Remembered on the device so the switch doesn't
+  // blink in while the logs load.
+  const thisYearStart = `${new Date().getFullYear()}-01-01`;
+  const lastYearPrefix = `${new Date().getFullYear() - 1}-`;
+  const { hasPriorReading, lastYearChapters } = useMemo(() => {
+    let prior = false;
+    let lastYear = 0;
+    for (const log of allTimeLogs) {
+      if (log.dateKey < thisYearStart) prior = true;
+      if (log.dateKey?.startsWith(lastYearPrefix)) lastYear += 1;
+    }
+    return { hasPriorReading: prior, lastYearChapters: lastYear };
+  }, [allTimeLogs, thisYearStart, lastYearPrefix]);
+  useEffect(() => {
+    if (!hasPriorReading) return;
+    try { localStorage.setItem('bb_has_history', '1'); } catch { /* ignore */ }
+  }, [hasPriorReading]);
+  const hasHistory = hasPriorReading || (isLoadingLogs && (() => {
+    try { return localStorage.getItem('bb_has_history') === '1'; } catch { return false; }
+  })());
+
+  // Welcome card: until their first chapter, or until they close it.
+  const [welcomeDismissed, setWelcomeDismissed] = useState(() => {
+    try { return !!localStorage.getItem(WELCOME_DISMISSED_KEY); } catch { return false; }
+  });
+  const showWelcome = !!userId && !isLoadingLogs && allTimeLogs.length === 0 && !welcomeDismissed;
+  const dismissWelcome = () => {
+    setWelcomeDismissed(true);
+    try { localStorage.setItem(WELCOME_DISMISSED_KEY, '1'); } catch { /* ignore */ }
+  };
+  const scrollToBooks = () => {
+    document.querySelector('[data-home-books]')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+  // The year recap only for a year they actually read in.
+  const recapHasReading = !!recapYear && allTimeLogs.some((log) => log.dateKey?.startsWith(`${recapYear}-`));
   const { data: plan } = useReadingPlan(userId);
   // The same plan-day list the plan card loads (shared, so no extra request), for the
   // reader's "Next in today's plan".
@@ -315,7 +354,9 @@ export default function Home() {
 
   // Book and chapter counts follow the This Year / All Time switch; everything else uses every log.
   // useBookView also re-renders Home if a new year starts while the app is open.
-  const [bookView, setBookView, , showBookToggle] = useBookView();
+  const [savedBookView, setBookView, , canToggleYear] = useBookView();
+  const showBookToggle = canToggleYear && hasHistory;
+  const bookView = showBookToggle ? savedBookView : 'all';
   const [showYearTip, dismissYearTip] = useYearViewTip(currentYear, bookView);
   const countLogs = bookView === 'year' ? yearLogs : allTimeLogs;
   const viewSuffix = bookView === 'year' ? ` in ${currentYear}` : '';
@@ -604,10 +645,20 @@ export default function Home() {
             <HomeGreeting user={user} readToday={todayLogs.length > 0} currentStreak={currentStreak} restedToday={restedToday} />
 
             <AnimatePresence>
-              {showRecapCard && (
+              {showRecapCard && recapHasReading && (
                 <RecapEntryCard key="recap-card" year={recapYear} returnTo="/home" onDismiss={dismissRecapCard} />
               )}
-              {user.tourStatus === 'skipped' && (
+              {showWelcome && (
+                <WelcomeCard
+                  key="welcome-card"
+                  name={user?.displayName || user?.full_name?.split(' ')[0] || ''}
+                  onPickBook={scrollToBooks}
+                  onTour={user.tourStatus === 'skipped' ? () => navigate('/tour', { state: { returnTo: '/home' } }) : null}
+                  onDismiss={dismissWelcome}
+                />
+              )}
+              {/* The welcome card offers the tour itself, so this waits until it's gone. */}
+              {user.tourStatus === 'skipped' && !showWelcome && (
                 <TourPromptCard
                   key="tour-card"
                   onStart={() => navigate('/tour', { state: { returnTo: '/home' } })}
@@ -674,7 +725,7 @@ export default function Home() {
 
             {/* Above everything it changes: Continue Reading, the testament counters and the books. */}
             {showBookToggle && <BookViewToggle view={bookView} onChange={(v) => { setBookView(v); if (showYearTip) dismissYearTip(); }} year={currentYear} />}
-            {showYearTip && <YearViewTip year={currentYear} onDismiss={dismissYearTip} />}
+            {showYearTip && <YearViewTip year={currentYear} lastYearChapters={lastYearChapters} onDismiss={dismissYearTip} />}
 
             {recentBooks.length > 0 && (
               <div className="mb-6">
@@ -697,7 +748,7 @@ export default function Home() {
               </div>
             )}
 
-            <div className="flex gap-2 mb-5">
+            <div className="flex gap-2 mb-5 scroll-mt-4" data-home-books>
               <button
                 onClick={() => setSelectedTestamentFilter('OT')}
                 aria-label={testamentCompletions.OT > 0 ? `Old Testament, read ${testamentCompletions.OT} ${testamentCompletions.OT === 1 ? 'time' : 'times'}${viewSuffix}` : undefined}

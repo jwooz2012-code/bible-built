@@ -172,7 +172,10 @@ export default function Stats() {
           ))}
         </nav>
 
-        {recapYearFor() && showRecapEntry() && <RecapEntryCard year={recapYearFor()} returnTo="/stats" />}
+        {/* Only for a year they read in: someone who joined after it has nothing to recap. */}
+        {recapYearFor() && showRecapEntry() && lifetimeLogs.some((log) => log.dateKey?.startsWith(`${recapYearFor()}-`)) && (
+          <RecapEntryCard year={recapYearFor()} returnTo="/stats" />
+        )}
 
 
 

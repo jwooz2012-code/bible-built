@@ -274,7 +274,9 @@ export default function Profile() {
             {(() => {
               const trophies = readRecapTrophies();
               const year = recapYearFor();
-              const showEntry = year && showRecapEntry() && !trophies.some((t) => t.year === year);
+              // Only for a year they read in: someone who joined after it has nothing to recap.
+              const showEntry = year && showRecapEntry() && !trophies.some((t) => t.year === year)
+                && lifetimeLogs.some((log) => log.dateKey?.startsWith(`${year}-`));
               if (!showEntry && !trophies.length) return null;
               return (
                 <div className="mt-6 -mb-1">
