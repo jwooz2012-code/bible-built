@@ -87,9 +87,10 @@ export function useYearViewTip(currentYear, view) {
 }
 
 export default function BookViewToggle({ view, onChange, year }) {
+  // All Time on the left, this year on the right.
   const options = [
-    { key: 'year', label: String(year) },
     { key: 'all', label: 'All Time' },
+    { key: 'year', label: String(year) },
   ];
   return (
     <div className="flex justify-center mb-3">
@@ -105,7 +106,7 @@ export default function BookViewToggle({ view, onChange, year }) {
           style={{
             background: 'linear-gradient(135deg, #16A34A, #22C55E)',
             width: 'calc(50% - 2px)',
-            left: view === 'year' ? '2px' : '50%',
+            left: view === 'all' ? '2px' : '50%',
             transition: 'left 140ms cubic-bezier(0.4, 0, 0.2, 1)',
           }}
         />
